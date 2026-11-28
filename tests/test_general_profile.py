@@ -22,13 +22,13 @@ class BasicProfile(unittest.TestCase):
                              compatibility.request(path, body, headers=['Cookie: unknown_vendor=another'], cache='HIT')])
         self.run_policy('basic', responses, requests)
 
-    def test_session_does_not_reuse_warm_public_html_or_css(self):
+    def test_private_auth_cookie_does_not_reuse_warm_public_html_or_css(self):
         responses, requests = [], []
         for path in ['/index.html', '/assets/site.css']:
             responses.append(compatibility.response(path, 'public'))
             requests.append(compatibility.request(path, 'public', cache='MISS'))
             for visitor in ('A', 'B'):
-                cookie='unknown_vendor=tracking; PHPSESSID='+visitor
+                cookie='unknown_vendor=tracking; wordpress_sec_fixture='+visitor
                 responses.append(compatibility.response(path, visitor,
                     expect=['expect req.http.Cookie == "'+cookie+'"']))
                 requests.append(compatibility.request(path, visitor, headers=['Cookie: '+cookie], cache='PASS'))

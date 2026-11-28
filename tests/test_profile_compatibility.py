@@ -93,7 +93,7 @@ class ProfileCompatibility(unittest.TestCase):
         for profile in PROFILES:
             with self.subTest(profile=profile):
                 responses, requests = [], []
-                for header, assertion, method in [('Cookie: PHPSESSID=alice', 'expect req.http.Cookie == "PHPSESSID=alice"', 'GET'),
+                for header, assertion, method in [('Cookie: wordpress_sec_fixture=visitor', 'expect req.http.Cookie == "wordpress_sec_fixture=visitor"', 'GET'),
                     ('Authorization: Bearer example-test', 'expect req.http.Authorization == "Bearer example-test"', 'GET'),
                     ('Content-Type: application/json', 'expect req.method == "POST"', 'POST')]:
                     for n in range(2):
@@ -107,7 +107,7 @@ class ProfileCompatibility(unittest.TestCase):
             with self.subTest(profile=profile):
                 responses, requests = [], []
                 for path, policy, headers, status in [('/private', 'private, no-store', [], 200),
-                    ('/cookie', 'public, max-age=120', ['Set-Cookie: PHPSESSID=example'], 200),
+                    ('/cookie', 'public, max-age=120', ['Set-Cookie: application_private_state=example'], 200),
                     ('/missing', 'private, no-store', [], 404), ('/error', 'public, max-age=0', [], 500)]:
                     for n in range(2):
                         body = path+str(n)

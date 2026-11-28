@@ -26,7 +26,9 @@ class CachePolicy(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='hvh-policy-') as directory:
             path = Path(directory) / 'policy.vtc'
             path.write_text(content)
-            result = subprocess.run(['varnishtest', '-t', '15', str(path)],
+            # Cookie matrices log every request and can exceed VTC's 1 MiB
+            # default before the assertions finish. Keep the full trace.
+            result = subprocess.run(['varnishtest', '-b', '4M', '-t', '15', str(path)],
                                     capture_output=True, text=True, timeout=25)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
@@ -136,7 +138,7 @@ class CachePolicy(unittest.TestCase):
 
     def test_builtin_private_cookies_pass_without_stripping_any_cookies(self):
         cookies = ['wordpress_logged_in_abcd=A', 'wordpress_sec_abcd=A', 'wp-postpass_abcd=A',
-                   'PHPSESSID=A', 'yith_woocompare_abcd=A']
+                   'yith_woocompare_abcd=A']
         for profile in compatibility.PROFILES:
             with self.subTest(profile=profile):
                 responses, requests = [], []

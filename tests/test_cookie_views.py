@@ -55,7 +55,7 @@ class CookieViews(unittest.TestCase):
     def test_aggressive_generic_session_effective_action_and_explicit_private(self):
         data=self.view(aggressive=True)
         row=next(row for row in data['cookie_policy_rows'] if row['name']=='PHPSESSID')
-        self.assertEqual(row['effective_action'],'private')
+        self.assertEqual(row['effective_action'],'shared')
         self.assertIsNone(row['mode_default_action'])
         self.assertIn('independent of cookie classification',row['core_precedence'])
         data=self.view(aggressive=True,choices=settings('PHPSESSID','private'))
@@ -63,6 +63,7 @@ class CookieViews(unittest.TestCase):
         self.assertEqual(row['effective_action'],'private')
         self.assertIsNone(row['mode_default_action'])
         self.assertIsNone(row['reset_metadata']['mode_default_action'])
+        self.assertEqual(row['reset_metadata']['effective_action'],'shared')
 
 
 if __name__=='__main__':unittest.main()

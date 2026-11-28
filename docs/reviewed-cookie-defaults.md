@@ -1,5 +1,59 @@
 # Source-reviewed cookie defaults
 
+## PHP session application policy
+
+Hestia 0.24.19 gives `PHPSESSID` and `__Secure-PHPSESSID` Shared defaults in both
+profiles. A session name identifies an application session; the application
+decides whether its HTML is public or personal. The name alone neither bypasses
+public caching nor creates a public variant. The reviewed catalogue, assessments
+and generator retain the same decision after regeneration.
+
+Saved site and central choices keep their existing precedence. An explicitly
+saved Private or Variant choice remains in place. Only an operator's reset
+returns that choice to the new bundled default. The editor's Private action
+continues to exclude matching requests from shared caching; it does not create
+generic private full-page storage.
+
+Actual origin privacy, private routes and authentication remain subject to the
+existing response and request rules. The independent, explicit Aggressive HTTP
+override keeps its existing semantics. This change adds no new privacy override.
+For otherwise eligible public responses, the existing Shared response-cookie
+handoff returns real Set-Cookie fields only to the visitor whose request fetched
+them. Later public HITs neither replay that cookie nor create another session ID.
+
+Application-declared personal fragments keep the existing signed owner claims,
+complete cookie inputs, mutation handling and remaining lifetimes. A session ID
+can participate in that declared private identity without becoming a public HTML
+variant. A complete valid native private HIT requires no PHP, SQL or external
+helper call. No session-state lookup, new issuer, new transport contract or
+product TTL is introduced by this default revision.
+
+### Qualification
+
+On Varnish 9.1, both generated profiles compiled and all 49 selected
+native/regression checks passed with no failures, errors or skips. Coverage
+includes both session names, public sharing across values and cookie absence,
+fetching-visitor-only response cookies, ordinary application privacy, saved
+site/central precedence, generator stability, request/restart guards and native
+private-owner isolation. The two revised decisions leave the other 2,289
+bundled execution decisions unchanged. Five publication-privacy tests passed.
+
+The private PHP-session actor uses the existing signed claims and declared
+inputs: owners A and B retain different bodies, with only two producer calls
+total and none on their subsequent valid native HITs. Separate composed-parent
+and overlapping-subset regressions also passed. These checks use synthetic HTTP
+producers; they do not claim new real WordPress/PHP session-provider acceptance.
+
+The shared product files match canonical Webuzo policy commit
+`3fae06cfff4ef9748d06ad0b4183e2b8108d73e4`; all 30 native implementation/interface
+files are unchanged. The initial large private-cookie matrix exhausted the test
+tool's default trace buffer. That failed run is retained separately; the final
+run uses a larger test-only buffer with the original assertions. Qualification
+left the installed native module directory unchanged and reloaded no services.
+No live installation or saved website setting was changed.
+
+## Earlier preference-cookie revision
+
 Bundle `2026.11.26.1` changes exactly these five selectors from Vary to Shared
 in **both Basic and UltraCache**. The original cookies still reach the application
 on an origin request; their values no longer multiply public HTML cache objects.

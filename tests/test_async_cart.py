@@ -45,7 +45,7 @@ class AsyncCart(unittest.TestCase):
              get('/unapproved','anonymous',cache='MISS'),
              get('/unapproved','private',['Cookie: '+cookie,'X-UltraCache-Woo-Async-Parent: 1'],cache='PASS')])
     def test_async_approval_never_overrides_origin_privacy_or_cookie_variation(self):
-        for extra,cache in [(['Set-Cookie: PHPSESSID=private'],'public, max-age=120'),
+        for extra,cache in [(['Set-Cookie: application_private_state=private'],'public, max-age=120'),
                             ([], 'private, no-store'),(['Surrogate-Control: no-store'],'public, max-age=120')]:
             with self.subTest(extra=extra,cache=cache):self.run_policy('ultracache',
                 [origin('/parent','anonymous',['X-UltraCache-Woo-Async-Parent: 1',*extra],cache=cache),

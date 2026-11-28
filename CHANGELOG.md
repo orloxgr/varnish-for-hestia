@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.19 - 2026-11-28
+
+- Make `PHPSESSID` and `__Secure-PHPSESSID` ordinary Shared bundled defaults in Basic and UltraCache. Their names alone no longer bypass public HTML or add a public variant. Update reviewed assessments and generation so the decision survives regeneration.
+- Preserve explicit site/central Shared, Variant and Private choices. Retain application privacy and the existing response rules; eligible Shared response cookies use the existing fetching-visitor-only handoff and are never replayed from a public HIT.
+- Keep application-declared private fragments under their existing signed claims, cookie-input bindings, authority and remaining lifetimes. No new wire contract, PHP/SQL helper on native HIT, cookie issuer, TTL or live setting migration. The editor's Private choice remains shared-cache exclusion, rather than generic private full-page storage.
+- Qualify both generated profiles and 49 selected native/regression tests without skips, plus five publication-privacy checks. Retain all cache assertions while increasing the test trace buffer for the large private-cookie matrix. Shared product sources match the canonical Webuzo policy; native implementation bytes are unchanged.
+
 ## 0.24.18 - 2026-11-27
 
 - Execute only selected rows from an existing signed fragment batch through the authenticated `indices-v1` capability. Reject invalid selectors before application execution; preserve legacy full batches and the same individual ESI/Ajax object identity.
