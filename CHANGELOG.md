@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.20 - 2026-11-29
+
+- Keep authenticated UltraCache prepare requests within the existing backend-header budget by removing completed key scratch and redundant ordinary-request Warm hints. Preserve original Cookie, Authorization, URL, body and signed mutation/request bindings.
+- Negotiate optional compact backend feature flags through the existing authenticated per-application capabilities registration. New readers receive one fixed-version feature field; older plugins and adapters retain the legacy fields. A legacy redeclaration removes compact participation.
+- Keep credentials, scope, policies and request identity separate from feature flags. Strip browser-supplied compact fields; change no cookie decisions, cache keys, TTLs, timeouts or Varnish limits. Basic remains independent of UltraCache and ESI.
+- Compile both generated profiles and pass six targeted native checks in three cycles of two tests, with no skips. Decode the emitted compact wire using the actual portable PHP reader; observe 48–50 real backend fields at unchanged limits. See [qualification](docs/backend-header-qualification.md) for scope and compatibility.
+
 ## 0.24.19 - 2026-11-28
 
 - Make `PHPSESSID` and `__Secure-PHPSESSID` ordinary Shared bundled defaults in Basic and UltraCache. Their names alone no longer bypass public HTML or add a public variant. Update reviewed assessments and generation so the decision survives regeneration.
