@@ -127,7 +127,7 @@ def render(state, config):
         response_groups.setdefault(rules,[]).extend(group['ids'])
     for rules,identities in response_groups.items():
         condition=' || '.join('bereq.http.X-HVH-Site == '+quoted(identity) for identity in identities)
-        response_rules.append('if ('+condition+') {\nif (cookie_handoff.detach({"'+rules+'"}, bereq.is_bgfetch)) {}\n}')
+        response_rules.append('if ('+condition+') {\nif (cookie_handoff.detach({"'+rules+'"}, bereq.is_bgfetch, bereq.http.X-SCP-Profile == "ultracache")) {}\n}')
     text.append('''sub vcl_recv {
   call scp_init;''' + hosting_timeouts.session(state) + '''
   unset req.http.X-HVH-ESI-Parent;

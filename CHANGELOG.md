@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.22 - 2026-11-30
+
+- Make Shared public HTML the UltraCache cookie fallback, including unrecognized request and response cookie names. Only the three WordPress authentication/password prefixes retain bundled Private defaults. Basic's existing decisions remain unchanged; explicit central/site choices and application privacy keep their precedence.
+- Materialize only the three executable UltraCache defaults plus explicit choices in new signed targets. Require the authenticated `cookieDefaultsMode=shared-public-html` capability for a new apply to a configured UltraCache target; retain Basic, disconnect and legacy journal/rollback behavior without requiring a new connection.
+- Return eligible response Set-Cookie fields only to the fetching visitor, without storing or replaying their values on public HITs. Providers keep their ordinary cookies and consent behavior; this change adds no issuer or automatic frontend helper.
+- Qualify both generated profiles and 12 focused native, bridge and editor checks in cycles of two, without failures, errors or skips. Verify the Basic execution fingerprint and frozen legacy signed digest, independent profile behavior, cookie ownership, application privacy and private-owner native HITs. See [the new mode and qualification](docs/shared-public-html.md).
+
 ## 0.24.21 - 2026-11-30
 
 - Fix VCL compilation when the Hestia inventory has no configured websites. Emit the cookie protocol helper with its generated cookie-rule callers, avoiding an unused subroutine when no cookie groups exist.

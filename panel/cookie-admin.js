@@ -3,7 +3,7 @@
 const initial=JSON.parse(document.getElementById('cookie-initial').textContent);
 const $=id=>document.getElementById(id),profiles=['basic','ultracache'];
 const labels={basic:'Basic',ultracache:'UltraCache'},actions={shared:'Shared HTML',variant:'Public variant',private:'Private'};
-const behavior={shared:'Shares HTML across these cookie values. The application receives the original cookie.',variant:'Caches a separate representation for each value, including absence.',private:'Passes matching requests to the application without sharing their response.'};
+const behavior={shared:'Shares HTML across these cookie values. Origin requests retain the original cookie.',variant:'Caches a separate representation for each value, including absence.',private:'Passes matching requests to the application without sharing their response.'};
 const rows=new Map(initial.rows.map(r=>[r.id,r]));
 const choices=new Map(initial.settings.rules.map(r=>[r.id,structuredClone(r)]));
 const selected=new Set(),expanded=new Set(),edited=new Set();

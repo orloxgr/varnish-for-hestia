@@ -139,6 +139,13 @@ cookie names, providers and descriptions; edit rows, add custom cookies, paste
 tab-separated rows from a spreadsheet or apply bulk choices. Basic and
 UltraCache have independent columns and action filters.
 
+UltraCache shares public HTML by default across known and unknown cookie values.
+Only the WordPress authentication/password prefixes have bundled Private rules.
+Add a Public variant or Private choice when your application requires it;
+central and website overrides retain their precedence. Basic keeps its existing
+reviewed defaults. Application privacy, authentication and excluded routes
+remain independent of these cookie choices.
+
 | Action | Effect |
 | --- | --- |
 | **Shared** (currently **Shared HTML** in the panel) | Share public HTML across the cookie's values while preserving the original cookie for the visitor and application. Personal response-cookie values are not stored for replay. |
@@ -149,6 +156,13 @@ Website choices override central choices, which override bundled defaults.
 **Why / precedence** explains the effective choice and its evidence. Optional
 WordPress policy synchronization applies the active profile's choices to the
 compatible application's supported cache engines using the same site token.
+For a new UltraCache-mode apply, a configured WordPress target must advertise
+the authenticated `cookieDefaultsMode=shared-public-html` capability. Update its
+UltraCache plugin before applying the new policy. This adds no mandatory
+WordPress connection for unconnected profiles and does not reinterpret old
+signed transactions or rollback snapshots.
+See [Shared public HTML](docs/shared-public-html.md) for the profile behavior,
+upgrade contract and qualification scope.
 
 **The cookie database is bundled with the addon.** Descriptions and executable
 default rules are updated together when you update this plugin. There is no

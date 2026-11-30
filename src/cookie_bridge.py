@@ -5,6 +5,8 @@ import cookie_control
 import cookie_execution
 import cookie_defaults
 
+SHARED_PUBLIC_HTML_MODE = 'shared-public-html'
+
 
 def _sites(state):
     return {site['id']: dict(site, domain=domain,profile=site.get('profile','basic'))
@@ -47,10 +49,15 @@ def plan(state, previous, *, force=False, force_sites=()):
             if revoked:old_config=None
         switched = bool(old_config and old_config['enabled'] and (not config['enabled'] or old_config['url'] != config['url']))
         def operation(target, configuration, policy, kind):
-            result.append({'site_id': sid, 'configuration': copy.deepcopy(configuration),
+            planned = {'site_id': sid, 'configuration': copy.deepcopy(configuration),
                            'host': target['domain'], 'aliases': target.get('aliases', []),
                            'token': target['token'], 'policy': policy, 'kind': kind,
-                           'phase': 'planned'})
+                           'phase': 'planned'}
+            # This marker belongs only to new forward operations. Old journal
+            # entries and clear/rollback snapshots keep their original meaning.
+            if kind == 'apply' and target['profile'] == 'ultracache':
+                planned['required_cookie_defaults_mode'] = SHARED_PUBLIC_HTML_MODE
+            result.append(planned)
         if switched:
             operation(old, old_config, cookie_control.snapshot(), 'disconnect')
         if not config['enabled']:
@@ -79,6 +86,9 @@ def inspect(operations):
         status = client.call('status')
         if not isinstance(status.get('capabilities'), dict) or status['capabilities'].get('scopedCookiePolicies') is not True:
             raise cookie_control.ControlError('WordPress does not support scoped cookie policies')
+        required = operation.get('required_cookie_defaults_mode')
+        if required and status['capabilities'].get('cookieDefaultsMode') != required:
+            raise cookie_control.ControlError('WordPress does not support shared public HTML cookie defaults; update UltraCache before applying this policy')
         operation.update(request_id=client.request_id, base_digest=client.base_digest, target_digest=client.target_digest)
 
 
