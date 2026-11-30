@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.21 - 2026-11-30
+
+- Fix VCL compilation when the Hestia inventory has no configured websites. Emit the cookie protocol helper with its generated cookie-rule callers, avoiding an unused subroutine when no cookie groups exist.
+- Retain the exact helper body and existing cookie decisions. Disabled configured sites remain supported in Basic and UltraCache; no native module, protocol, cache limit or live setting changes.
+- Pass two native compiler tests covering six inventory/profile/enable-state cases, including the reproduced empty-inventory failure. Both generated profiles compile; no failures, errors or skips in the final run.
+
 ## 0.24.20 - 2026-11-29
 
 - Keep authenticated UltraCache prepare requests within the existing backend-header budget by removing completed key scratch and redundant ordinary-request Warm hints. Preserve original Cookie, Authorization, URL, body and signed mutation/request bindings.
