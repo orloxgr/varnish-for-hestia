@@ -48,6 +48,29 @@ the total RAM usage of the Varnish processes. Mouse-over text explains controls.
 
 ## Installation details
 
+### Nginx reload confirmation
+
+After native proxy-template changes, the addon validates configuration and uses
+`systemctl reload nginx`. It verifies the tracked master executable, process
+start identity and PID file, then waits for new active workers and master-owned
+TCP listeners. A changed master is reported as an unconfirmed concurrent service
+operation; the observer does not keep polling the former PID.
+
+The confirmation budget comes from the effective `nginx.service`
+`TimeoutStartUSec` property (`TimeoutStartSec` in unit files). This is the native
+service reload allowance, independent of website/backend HTTP timeouts. The
+addon adds no fixed-duration reload cap and does not edit the unit. Missing,
+zero or unlimited allowances are refused before signalling, with an explicit
+error, rather than beginning an unbounded observation.
+
+Failed or unconfirmed reloads enter the existing route/Apache rollback path.
+Confirmation checks worker turnover and owned listeners; it does not request
+customer pages or claim application-level HTTP verification. The observer
+neither restarts Nginx nor signals arbitrary child processes, removes sockets or
+changes log rotation. See the native [systemd reload timeout semantics](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html#TimeoutStartSec=).
+
+### Native installation
+
 Initial verified platform: **Ubuntu 26.04 amd64, Hestia 1.10.5, Varnish 9.1.0**,
 with Nginx -> Apache/PHP-FPM. Install Hestia first, then clone the repository
 into the retained source checkout:

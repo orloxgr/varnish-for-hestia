@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 import re
 import subprocess
-import time
+import nginx_reload
 import browser_cache
 import hosting_timeouts
 import progress
@@ -23,37 +23,9 @@ def run(*args):
         raise RuntimeError('Native web configuration operation failed')
 
 
-def nginx_workers(master):
-    result = set()
-    try:
-        children = Path('/proc/' + master + '/task/' + master + '/children').read_text().split()
-    except FileNotFoundError:
-        return result
-    for child in children:
-        try:
-            command = Path('/proc/' + child + '/cmdline').read_bytes()
-        except FileNotFoundError:
-            continue
-        if b'nginx: worker process' in command and b'shutting down' not in command:
-            result.add(child)
-    return result
-
-
 def reload_nginx():
-    # ExecReload acknowledges SIGHUP before workers take the new vhosts. Wait
-    # on native worker turnover, without making any application HTTP requests.
-    master = subprocess.check_output(['systemctl', 'show', 'nginx', '-p', 'MainPID', '--value'], text=True).strip()
-    before = nginx_workers(master)
     progress.stage('Reloading Nginx and waiting for its new workers')
-    run('systemctl', 'reload', 'nginx')
-    while True:
-        current = nginx_workers(master)
-        if current and not current.intersection(before):
-            return
-        state = subprocess.check_output(['systemctl', 'is-active', 'nginx'], text=True).strip()
-        if state not in ('active', 'reloading', 'activating'):
-            raise RuntimeError('Nginx stopped during configuration reload')
-        time.sleep(.025)
+    nginx_reload.reload()
 
 
 def allowed(owner, config):

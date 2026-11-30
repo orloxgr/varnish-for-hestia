@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.25 - 2026-11-30
+
+- Finish or fail Nginx reload observation within the existing native unit's `TimeoutStartSec`, instead of waiting indefinitely for worker turnover while holding the addon operation lock. Validate the real master executable, process start identity, PID file, active workers and master-owned TCP listeners; report a concurrent master replacement instead of polling the old PID forever.
+- Preserve native `systemctl reload nginx` and existing route/Apache rollback. A failed command, rejected reload or unconfirmed completion returns an error; missing, zero or unlimited native reload budgets are refused before signalling. No vendor unit, init script, logrotate, HTTP/cache timeout, VCL, cookie policy or Varnish runtime changes.
+- Pass 12 focused checks in six cycles of two, including four with real disposable Nginx: uncached GET/POST after reload, rejected configuration and recovery, master replacement and false-active worker-only status. The service-control seam targets only the disposable daemon; the installed Lab services are inspected read-only and retain their original PIDs, units and log rotation. No live installation is part of this release.
+
 ## 0.24.24 - 2026-11-30
 
 - Let the first eligible Shared-cookie visitor populate the existing complete guest-page cache without a preceding cookieless visit or page Warm. Require the application's declared projected-source capabilities and authenticated provider-input proof; actual personal inputs, unsupported recipes and older integrations retain their private fallback.
