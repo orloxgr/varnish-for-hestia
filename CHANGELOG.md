@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.24 - 2026-11-30
+
+- Let the first eligible Shared-cookie visitor populate the existing complete guest-page cache without a preceding cookieless visit or page Warm. Require the application's declared projected-source capabilities and authenticated provider-input proof; actual personal inputs, unsupported recipes and older integrations retain their private fallback.
+- Fill the already authenticated current snapshot directly after a cold projected guest decline, preserving the stale-parent fix and the existing restart budget. Keep ordinary pre-lookup variant HIT lookup, ownership checks, cookie choices and Basic behavior unchanged. This does not enable a cookie helper.
+- Compile both profiles and pass eight focused native checks in four cycles of two, including cold Shared fills, private-owner fallback, both stale-parent paths at `max_restarts=4`, invalid-manifest rejection and other-site isolation. Two additional isolated cases with real WordPress, User Switching and generated Hestia VCL verify cold MISS then HIT without page Warm or cookie helper, and separate return links with valid sessions/nonces for two switched-off owners. No live installation is part of this release.
+
 ## 0.24.23 - 2026-11-30
 
 - Fix a first-visitor UltraCache 503 when a guest-cache MISS encounters an outdated public parent. After an authenticated publication conflict and verified reselection, fill the already captured replacement in the ordinary cache namespace instead of looking up the rejected parent again.
