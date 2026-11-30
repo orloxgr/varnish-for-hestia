@@ -42,6 +42,23 @@ apply proceeds; update that plugin and retry. Unconnected native profiles do
 not acquire a mandatory WordPress integration. Basic, clear/disconnect and
 legacy journal recovery continue to use their existing protocol.
 
+### Upgrade order for active sites
+
+Before replacing either component, use the currently installed adapter to bypass
+Varnish for the affected sites. Upgrade the compatible WordPress plugin and
+server adapter as one coordinated step. Run the server installer successfully
+so the matching module and generated VCL are actually active, then enable the
+sites again and follow the plugin's normal capability Redetect/Clear/Warm checks.
+Already bypassed sites stay bypassed unless the operator chooses to enable them.
+
+A new Shared WordPress projection can omit consent identifiers that an older
+native policy still requires as Variant inputs. That mismatch can fail projection
+validation and surface as HTTP 503 with a generic `envelope-parse` diagnostic,
+even after a well-formed resolver response. Hestia 0.24.22 includes the matching
+native policy; a successful Git pull alone does not install or activate it.
+The Hestia installer performs native/VCL activation; no separate Webuzo-style
+Refresh sites operation is required.
+
 Old signed snapshots, digests and rollback bodies are not reinterpreted on read.
 The new capability requirement is recorded only on newly planned UltraCache
 apply operations. A persisted older operation without that marker retains its

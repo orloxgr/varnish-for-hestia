@@ -226,6 +226,15 @@ capability-redetection and cache clear/Warm instructions. Release ZIPs and any
 version-specific upgrade instructions are available on the
 [releases page](https://github.com/orloxgr/varnish-for-hestia/releases).
 
+When moving active UltraCache sites to `shared-public-html`, first bypass Varnish
+for the affected sites using the currently installed adapter. Update the
+compatible WordPress plugin and this adapter as one coordinated step, complete
+the installer, then enable those sites again and follow the plugin's normal
+Redetect/Clear/Warm checks. A new Shared WordPress projection with an older
+Variant native policy can produce HTTP 503 during delivery. Updating source
+files alone does not activate the new running policy. See
+[the upgrade order](docs/shared-public-html.md#upgrade-order-for-active-sites).
+
 ## Documentation
 
 - [Site settings and cookie-policy details](docs/site-settings.md)
