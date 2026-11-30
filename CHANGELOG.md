@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.23 - 2026-11-30
+
+- Fix a first-visitor UltraCache 503 when a guest-cache MISS encounters an outdated public parent. After an authenticated publication conflict and verified reselection, fill the already captured replacement in the ordinary cache namespace instead of looking up the rejected parent again.
+- Keep the existing restart budget, request/publication bindings and visitor isolation. The change applies only to that request's verified one-shot reselection; Basic caching and cookie decisions remain unchanged.
+- Compile both Hestia profiles and pass four focused native tests in two cycles of two: the stale first-visitor regression at `max_restarts=4`, isolation from another site, invalid-manifest rejection and concurrent visitor isolation. These checks use explicit mock origins with native Varnish, rather than a full WordPress/browser acceptance run.
+
 ## 0.24.22 - 2026-11-30
 
 - Make Shared public HTML the UltraCache cookie fallback, including unrecognized request and response cookie names. Only the three WordPress authentication/password prefixes retain bundled Private defaults. Basic's existing decisions remain unchanged; explicit central/site choices and application privacy keep their precedence.
