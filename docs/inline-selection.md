@@ -1,0 +1,62 @@
+# One-execution cold UltraCache selection
+
+A compatible UltraCache application can return a verified public source and its
+complete guest document from the same original page execution. This removes two
+application bootstraps from an eligible cold selection. A subsequent fresh native
+guest HIT still needs no application execution.
+
+This applies to the UltraCache profile after authenticated capability
+registration, for an ordinary original request with no Cookie or Authorization
+header. It does not strip visitor cookies to make a request eligible. Basic keeps
+its existing HTTP caching behavior without ESI or an application dependency.
+
+## Negotiation and outcomes
+
+The application registers `X-UltraCache-Public-Selection-Inline-Version: 1` with
+its existing public-source, projection and guest capabilities. The scoped native
+reply advertises `X-UltraCache-VCL-Public-Selection-Inline-Version: 1`. An eligible
+resolver request and its inline response use the literal
+`X-UltraCache-Delivery-Inline-Selection-Version: 1`; compact backend feature bits
+are unchanged.
+
+The response retains the existing request ID, original URL and delivery JSON
+binding. Its `inlineSelection` contains exactly one of these alternatives:
+
+- `sourcePublic` and `guestPublic`: a pure public source and its complete guest
+  publication. Native validation binds source bytes and generation, manifest,
+  resolved public tuple, policy, scope, registry epoch and guest input evidence.
+  Their common remaining lifetime bounds admission.
+- `selectedPublic`: a parent with its rendered private parts and exactly zero
+  remaining freshness. Native delivery composes it for this request with explicit
+  private/no-store handling. It creates no durable guest input evidence and cannot
+  be promoted by aggressive caching.
+- `privateDocument`: the actual original request's complete private document,
+  returned without another application request or shared-cache admission.
+
+The original application's Set-Cookie fields remain owned by that request, in
+their original order. They are never stored in the public snapshot or replayed to
+another visitor. Public-source and guest response flags from the legacy protocol
+are not used to interpret the new inline outcome.
+
+If the application's resolved public tuple changes during the original route
+lifecycle, it returns the existing `resolvedPublic` response. Native selection
+continues through the existing pure-source and personal phases. Applications that
+do not negotiate inline support retain the previous protocol. Warm and reselection
+operations keep their existing owners.
+
+## Qualification
+
+Both generated profiles compile against native Varnish. Six targeted checks, run
+in three cycles of two, cover exact source-generation binding, zero-freshness
+grammar, one-execution guest fill and later HIT, chronological issuer cookies,
+private preparing composition under aggressive mode, private document completion
+and changed-context fallback. These use explicit mock origins with native Varnish;
+portable parser checks exercise the actual C implementation.
+
+Separate isolated acceptance uses real WordPress, the matching application
+implementation and generated Hestia VCL. It verifies identical public HTML with
+one application execution instead of three, subsequent HITs with zero PHP work,
+preparing-to-finished publication, Shared-cookie guest reuse, actual Shared and
+Variant issuers, and two independent switched-off User Switching owners with
+valid sessions and nonces. These are fixture results, not a latency guarantee for
+every website. The checks do not install the addon or change production services.

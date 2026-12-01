@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.26 - 2026-12-01
+
+- Let a compatible UltraCache application return its verified public source and complete guest page from one original-route execution for an eligible cold visitor without Cookie or Authorization. Keep actual issuer cookies request-owned and off subsequent public HITs; older applications and changed public contexts retain their existing selection pipeline.
+- Compose preparing publications and private documents in that same original execution without admitting them to the shared guest cache. Preparing parents have zero freshness and explicit private/no-store handling, including in aggressive mode. Preserve public-source generation, projection, scope, policy and guest-input validation; Basic remains independent of the application contract.
+- Compile both profiles and pass six focused native/parser tests in three cycles of two. Additional isolated real WordPress acceptance verifies one application execution instead of three, identical public HTML, native HITs without PHP, preparing-to-finished publication, actual Shared/Variant cookie issuers and two separate User Switching owners. See [inline selection](docs/inline-selection.md). No live installation is part of this release.
+
 ## 0.24.25 - 2026-11-30
 
 - Finish or fail Nginx reload observation within the existing native unit's `TimeoutStartSec`, instead of waiting indefinitely for worker turnover while holding the addon operation lock. Validate the real master executable, process start identity, PID file, active workers and master-owned TCP listeners; report a concurrent master replacement instead of polling the old PID forever.
