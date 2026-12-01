@@ -26,6 +26,9 @@ binding. Its `inlineSelection` contains exactly one of these alternatives:
   publication. Native validation binds source bytes and generation, manifest,
   resolved public tuple, policy, scope, registry epoch and guest input evidence.
   Their common remaining lifetime bounds admission.
+- `sourcePublic` and `guestComposition`, with the separately negotiated public
+  ESI capability: a verified guest skeleton retaining declared public includes.
+  Children use their own native lifetimes; see [fragment lifetimes](fragment-lifetimes.md).
 - `selectedPublic`: a parent with its rendered private parts and exactly zero
   remaining freshness. Native delivery composes it for this request with explicit
   private/no-store handling. It creates no durable guest input evidence and cannot

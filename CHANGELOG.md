@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.27 - 2026-12-01
+
+- Negotiate a distinct UltraCache guest composition that retains verified public ESI boundaries instead of flattening every child into the guest page. Keep the public parent at its verified lifetime while each public child expires and refreshes independently through its existing endpoint and native cache. Older applications retain the complete guest protocol; Basic remains unchanged.
+- Preserve source generation, manifest, scope, projection, registry epoch, issuer ownership and private-input proof. Validate retained URL/occurrence coverage, distinguish composable objects from complete objects, keep downstream/browser delivery no-store after aggressive header restoration, and preserve the selected parent/private lifetime bound. Unexpected nested private work fails visibly without gaining an unprepared callback.
+- Compile both profiles and pass ten focused checks: two portable parser, six new native HTTP and two existing regression tests, with at most two per cycle. Matching isolated WordPress acceptance verifies normal warming, unchanged parent/template count across child expiry, anonymous and Shared HITs without cookie replay, and two independent User Switching owners with valid sessions/nonces. See [independent fragment lifetimes](docs/fragment-lifetimes.md). No live installation is part of this release.
+
 ## 0.24.26 - 2026-12-01
 
 - Let a compatible UltraCache application return its verified public source and complete guest page from one original-route execution for an eligible cold visitor without Cookie or Authorization. Keep actual issuer cookies request-owned and off subsequent public HITs; older applications and changed public contexts retain their existing selection pipeline.

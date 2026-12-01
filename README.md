@@ -101,6 +101,9 @@ With the application connected, the profile provides:
 - **Personal fragment reuse:** complete, valid cached pages and fragments can
   be delivered without calling WordPress prepare/finalize on every HIT.
   Missing, expired or invalidated objects refill through the application.
+- **Independent public fragments:** with matching application support, a public
+  child can expire and refresh while its cached parent stays reusable.
+  See [fragment lifetimes](docs/fragment-lifetimes.md).
 - **Visitor isolation:** personal objects retain their actual owner/session,
   cookie inputs, content dependencies and natural expiry. Real provider events
   invalidate the affected objects rather than requiring all application work
