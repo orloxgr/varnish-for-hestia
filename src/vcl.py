@@ -82,11 +82,11 @@ def render(state, config):
             condition = ('req.http.host ~ ' + quoted('^([a-z0-9-]+[.])+' + re.escape(host[2:]).replace(r'\.', '[.]') + '$')
                          if host.startswith('*.') else 'req.http.host == ' + quoted(host))
             dispatch.append(('if' if not dispatch else 'else if') + ' (' + condition + ') {\n' +
-                            'set req.http.X-HVH-Site = ' + quoted(site['id']) + ';\n' +
-                            'set req.http.X-HVH-Profile = ' + quoted(site['profile']) + ';\n' +
+                            'if (!cookie_handoff.request_header("X-HVH-Site", '+quoted(site['id'])+')) { set req.http.X-HVH-Site = ' + quoted(site['id']) + '; }\n' +
+                            'if (!cookie_handoff.request_header("X-HVH-Profile", '+quoted(site['profile'])+')) { set req.http.X-HVH-Profile = ' + quoted(site['profile']) + '; }\n' +
                             ('set req.http.X-SCP-Aggressive = "1"; set req.http.X-SCP-Aggressive-TTL = ' + quoted(str(site['aggressive_ttl'])) + ';\n' if site['aggressive'] else '') +
                             'set req.backend_hint = ' + site['backend'] + ';\n' +
-                            ('set req.http.X-SCP-Cookie-Contract = ' + quoted(site['cookie_contract']) + ';\n') +
+                            ('if (!cookie_handoff.request_header("X-SCP-Cookie-Contract", '+quoted(site['cookie_contract'])+')) { set req.http.X-SCP-Cookie-Contract = ' + quoted(site['cookie_contract']) + '; }\n') +
                             ('set req.http.X-HVH-Disabled = "1";\n' if not site['active'] else '') + '}')
     dispatch.append(('else ' if dispatch else '') + '{ return (synth(421, "Unknown cache host")); }')
     purge = []
@@ -142,16 +142,16 @@ def render(state, config):
   std.collect(req.http.Cookie, "; ");
   set req.http.host = std.tolower(regsub(regsub(req.http.host, ":[0-9]+$", ""), "[.]$", ""));
   ''' + '\n'.join(dispatch) + '''
-  set req.http.X-SCP-Profile = req.http.X-HVH-Profile;
-  set req.http.X-SCP-Site = req.http.X-HVH-Site;
   if (req.http.X-HVH-Profile == "ultracache") { cookie_handoff.request_storage_managed(); }
+  if (!cookie_handoff.request_header("X-SCP-Profile",req.http.X-HVH-Profile)) { set req.http.X-SCP-Profile = req.http.X-HVH-Profile; }
+  if (!cookie_handoff.request_header("X-SCP-Site",req.http.X-HVH-Site)) { set req.http.X-SCP-Site = req.http.X-HVH-Site; }
   call scp_selection_context;
   if (req.esi_level > 0 && req_top.http.X-HVH-Site != req.http.X-HVH-Site) {
     return (synth(403, "Cross-site ESI denied"));
   }
   if (req.http.X-Forwarded-Proto ~ "(?i)^https$") {
-    set req.http.X-Forwarded-Proto = "https";
-  } else { set req.http.X-Forwarded-Proto = "http"; }
+    if (!cookie_handoff.request_header("X-Forwarded-Proto","https")) { set req.http.X-Forwarded-Proto = "https"; }
+  } else { if (!cookie_handoff.request_header("X-Forwarded-Proto","http")) { set req.http.X-Forwarded-Proto = "http"; } }
   if (req.method == "PURGE" || req.method == "BAN" || req.method == "UC-PRIVATE-GET") {
     if (req.esi_level > 0 || client.ip !~ hvh_local ||
         (req.http.X-Real-IP && req.http.X-Real-IP !~ "^(127[.]0[.]0[.]1|::1)$") ||

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.30 - 2026-12-02
+
+- Prevent client-workspace exhaustion during larger public fragment plans. Keep exact URI/query, CMS matching and browser negotiation metadata in existing managed request-owned storage, and reuse immutable site/policy header bytes selected afresh by generated VCL on each dispatch. Existing CMS decoding, tracking normalization, routing, authentication and hash/Vary decisions remain authoritative.
+- Preserve changed, removed and empty header/query distinctions and clean up all metadata with the existing TASK lifecycle, including rollback and HTTP/1 connection reuse. Unmanaged requests, ESI children and unsupported engine interfaces retain their ordinary VCL path; no global workspace setting or fragment-count cap is introduced.
+- Reproduce the former HTTP 503 with 32 and 64 public fragments and browser negotiation headers, then verify cold fills, one all-missing hot batch and subsequent HITs on the same connection at the native default workspace. Additional focused checks cover changed inputs, rollback, unsupported interfaces, allocation failure, private authority and actual public purge. Fixtures use explicit mock producers and native Varnish; live WordPress confirmation remains a separate installation step.
+
 ## 0.24.29 - 2026-12-02
 
 - Keep public fragment fills independent of opaque private-tag bookkeeping. Private BEGIN/COMMIT, generation publication and tag retirement preserve their private authority checks without revoking unrelated public fills or causing repeated public-fragment HTTP 409 responses.
