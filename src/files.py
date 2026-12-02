@@ -3,6 +3,25 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import stat
+
+
+def trusted(path, directory=False):
+    """Require an existing root-owned path without writable/linked ancestors.
+
+    Optional native build receipts use this same root-side file boundary. Panel
+    requests never select a path or write a compatibility witness.
+    """
+    path = Path(path)
+    if not path.is_absolute():
+        raise ValueError('Expected an absolute addon-owned path')
+    for entry in (path, *path.parents):
+        info = entry.lstat()
+        if stat.S_ISLNK(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+            raise ValueError('Expected a root-owned path without writable or linked ancestors')
+    info = path.stat()
+    if not (stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode)):
+        raise ValueError('Unexpected addon-owned file type')
 
 
 def sync_directory(path):

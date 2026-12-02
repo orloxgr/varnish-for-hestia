@@ -70,6 +70,9 @@ $request = ['actor' => $actor, 'owner' => $owner, 'action' => $action,
             'password' => $_POST['password'] ?? null,
             'custom_recv' => $_POST['custom_recv'] ?? '',
             'custom_backend_response' => $_POST['custom_backend_response'] ?? ''];
+if ($action === 'configure-site') {
+    $request['parallel_esi'] = ($_POST['parallel_esi'] ?? '') === '1';
+}
 if (in_array($action, ['admin-cookie-policies-save', 'configure-cookie-policies'], true)) {
     $rawChoices = $_POST['cookie_policies'] ?? '';
     $request['cookie_policies'] = is_string($rawChoices) ? json_decode($rawChoices, true) : false;

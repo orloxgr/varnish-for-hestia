@@ -31,6 +31,7 @@ import aggressive
 import cache_behavior
 import cms_inventory
 import legacy_cms
+import parallel_esi_state
 from vcl import render, PROFILES
 
 CONFIG = Path('/etc/varnish-for-hestia')
@@ -133,7 +134,9 @@ def apply(state, previous, inventory, config, changes=None, cookie_ops=None, jou
         progress.stage('Preparing managed proxy routes')
         changes = routing.plan(state, inventory, config)
     progress.stage('Rendering the Varnish policy')
-    program = render(state, config)
+    parallel = parallel_esi_state.candidate(state, config, STORE,
+        runtime_root=CONFIG/'parallel-esi', publish=True)
+    program = render(state, config, parallel=parallel)
     digest = hashlib.sha256(program.encode()).hexdigest()
     base_name = 'hvh_gen_' + digest[:32]
     rows = vcls(config)
@@ -348,6 +351,10 @@ def request(hestia, owner_name, action, payload):
             site = owner['sites'][domain]
             if payload.get('profile') not in PROFILES:
                 raise ValueError('Invalid Varnish profile')
+            if 'parallel_esi' in payload:
+                if type(payload['parallel_esi']) is not bool:
+                    raise ValueError('Expected a parallel ESI enable/disable choice')
+                site['parallel_esi'] = payload['parallel_esi']
             site.update(profile=payload['profile'], custom_recv=payload.get('custom_recv', ''),
                         custom_backend_response=payload.get('custom_backend_response', ''))
         elif action == 'configure-browser-cache':
@@ -387,11 +394,20 @@ def request(hestia, owner_name, action, payload):
         response = view(state, owner_name, domain)
         response['cookie_policy_saved'] = action == 'configure-cookie-policies'
         return response
+    parallel = parallel_esi_state.candidate(state, config, STORE, runtime_root=CONFIG/'parallel-esi')
+    parallel_status = parallel['states']
+    if any(value['effective'] for value in parallel_status.values()):
+        expected = render(state, config, parallel=parallel)
+        active = next((row['name'] for row in vcls(config) if row['status'] == 'active'), None)
+        running = b'running' in admin(config, 'status', required=False).stdout
+        parallel_status = parallel_esi_state.observed(parallel, expected, active, running)
     response = {'ok': True, 'owner': owner_name, 'enabled': owner['enabled'],
                 'allowed': owner['package'] not in config.get('denied_packages', []) and
                            (config.get('allowed_packages') is None or owner['package'] in config['allowed_packages']),
                 'sites': [{'domain': name, 'aliases': site['aliases'], 'suspended': site['suspended'],
                            'enabled': site['enabled'], 'profile': site['profile'],
+                           'parallel_esi': site.get('parallel_esi', False),
+                           'parallel_esi_status': parallel_status[site['id']],
                            'custom_recv': site['custom_recv'], 'custom_backend_response': site['custom_backend_response'],
                            **aggressive.settings(site),
                            'custom_private_paths':site.get('custom_private_paths',[]),

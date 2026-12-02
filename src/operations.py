@@ -7,7 +7,7 @@ import stat
 
 
 @contextmanager
-def exclusive():
+def exclusive(*, blocking=True):
     directory = Path('/run/varnish-for-hestia')
     if directory.is_symlink():
         raise ValueError('Unexpected operation lock directory')
@@ -20,5 +20,9 @@ def exclusive():
         info = os.fstat(handle.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o077:
             raise ValueError('Unexpected operation lock file')
-        fcntl.flock(handle, fcntl.LOCK_EX)
-        yield
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
+        except BlockingIOError:
+            yield False
+            return
+        yield True

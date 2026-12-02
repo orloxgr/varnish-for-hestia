@@ -15,6 +15,7 @@ import cookie_control
 import aggressive
 import cms_routes
 import public_selection
+import parallel_esi_vcl
 
 PROFILES = profile_settings.PROFILES
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,7 +34,7 @@ def host_name(value):
     return value
 
 
-def render(state, config):
+def render(state, config, *, parallel=None):
     timeout = choices(state)['first_byte_timeout_seconds']
     backend_options = hosting_timeouts.backend(state, timeout)
     profile_rules = profile_settings.choices(state)['rules']
@@ -70,7 +71,22 @@ def render(state, config):
                               owned_domains=list(owner['sites']),
                               hosts=hosts, recv=(validate(profile_rules[site['profile']]['custom_recv'], 'recv') + '\n' + validate(site['custom_recv'], 'recv')).strip(),
                               response=(validate(profile_rules[site['profile']]['custom_backend_response'], 'backend_response') + '\n' + validate(site['custom_backend_response'], 'backend_response')).strip()))
-    text = ['vcl 4.1;', 'import std; import purge; import header; import cookie_handoff;', 'acl hvh_local { "127.0.0.1"; "::1"; }',
+    # Absence of the optional build/qualification leaves the existing serial
+    # policy compilable. Only the root-side lifecycle supplies derived states.
+    parallel = parallel or {}
+    statuses = parallel.get('states', {site['id']: dict(schemaVersion=1,
+        installed=False, available=False, enabled=site.get('parallel_esi', False),
+        verified=False, effective=False, fingerprint=None, qualification=None) for site in sites})
+    if set(statuses) != {site['id'] for site in sites}:
+        raise ValueError('Parallel ESI status must cover the current site inventory')
+    pesi = parallel_esi_vcl.render(parallel.get('module', {}), statuses)
+    cookie_import = 'import cookie_handoff;'
+    if parallel.get('cookie_module') is not None:
+        path = parallel['cookie_module']
+        if not isinstance(path, str) or not path.startswith('/') or any(c in path for c in ('\x00','\n','\r','"','\\')):
+            raise ValueError('Expected the root-side native module path')
+        cookie_import = 'import cookie_handoff from '+quoted(path)+';'
+    text = ['vcl 4.1;', 'import std; import purge; import header; '+cookie_import+'\n'+pesi['imports'], 'acl hvh_local { "127.0.0.1"; "::1"; }',
             '\n'.join('backend ' + name + ' { .host = ' + quoted(ip) + '; .port = ' + quoted(str(port)) + ';'+backend_options+' }'
                       for ip, name in backends.items())]
     dispatch = []
@@ -149,6 +165,7 @@ def render(state, config):
   if (req.esi_level > 0 && req_top.http.X-HVH-Site != req.http.X-HVH-Site) {
     return (synth(403, "Cross-site ESI denied"));
   }
+  ''' + pesi['recv'] + '''
   if (req.http.X-Forwarded-Proto ~ "(?i)^https$") {
     if (!cookie_handoff.request_header("X-Forwarded-Proto","https")) { set req.http.X-Forwarded-Proto = "https"; }
   } else { if (!cookie_handoff.request_header("X-Forwarded-Proto","http")) { set req.http.X-Forwarded-Proto = "http"; } }
@@ -225,6 +242,7 @@ sub vcl_backend_error {
   cookie_handoff.discard();
 }
 sub vcl_deliver {
+  call scp_parallel_esi_strip;
   call scp_deliver;
   set resp.http.X-Hestia-Varnish = resp.http.X-SCP-Result;
   set resp.http.X-Hestia-Varnish-Reason = resp.http.X-SCP-Result-Reason;
@@ -236,6 +254,7 @@ sub vcl_deliver {
   unset resp.http.X-HVH-Profile;
   unset resp.http.X-Cache-Object-Host;
   unset resp.http.X-Cache-Object-URL;
+  ''' + pesi['deliver'] + '''
 }
 sub scp_private_document_diagnostics {
   set resp.http.X-Hestia-Varnish = "PASS";
@@ -246,6 +265,7 @@ sub scp_private_document_diagnostics {
   set resp.http.X-Hestia-Varnish-Profile = req.http.X-HVH-Profile;
 }
 ''')
+    text.append(pesi['source'])
     # This is an addon-owned Varnish policy file. No application inspection,
     # configuration changes, connection checks or plugin imports are performed.
     credentials={site['id']:site['token'] for site in sites if site['active'] and site['profile']=='ultracache'}
@@ -253,4 +273,7 @@ sub scp_private_document_diagnostics {
     if cookie_groups:
         text.insert(4, cookie_admin.defaults_vcl())
     text.insert(4, (ROOT / 'profiles/control.vcl').read_text())
+    # Insert LAST at the same position so cleanup precedes both control and
+    # shared synthetic extensions; authenticated control may then publish caps.
+    text.insert(4, 'sub vcl_synth { call scp_parallel_esi_strip; }')
     return '\n'.join(text) + '\n'
