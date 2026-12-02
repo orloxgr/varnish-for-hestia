@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.29 - 2026-12-02
+
+- Keep public fragment fills independent of opaque private-tag bookkeeping. Private BEGIN/COMMIT, generation publication and tag retirement preserve their private authority checks without revoking unrelated public fills or causing repeated public-fragment HTTP 409 responses.
+- Preserve actual public HTTP purge, scope, incarnation and policy fences, including current-route recovery after a real invalidation. Basic cache behavior is unchanged.
+- Pass six focused native checks in cycles of two: private bookkeeping during cold and hot public composition, outstanding and concurrent private writers with stale-revision rejection, real public purges during cold and hot rendering, disabled fragment retention negotiation, and request-owned TTL0 replay. Compile both profiles without changing installed services or modules. These checks use explicit mock producers with native Varnish, not live WordPress acceptance.
+
 ## 0.24.28 - 2026-12-02
 
 - Seed qualified public fragments from the existing UltraCache render into their ordinary native GET cache objects. A hot parent prepares only its missing public children in one authenticated batch, preserving fresh siblings. This requires the negotiated application capability; Basic keeps its existing cache policy without ESI.
