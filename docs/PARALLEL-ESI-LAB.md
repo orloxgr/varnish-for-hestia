@@ -47,7 +47,8 @@ of administrator limits.
 | Prestart and absence | Passed | Existing nonblocking operation lock, in-flight journal skip, unchanged qualified restart, optional module absence with serial boot, exact pointer restoration |
 | Real WordPress and browser | Passed by the application coordinator | Actual PHP registration/Redetect, public/private proof, two canonical browser visits, complete ordered content without JavaScript/delivery errors |
 | Cancellation and invalidation | Passed by the application coordinator | Actual renderer gate, cancelled client, real purge while rendering, late completion, new publication content and subsequent zero-PHP HIT |
-| Webuzo runtime | Pending | Shared source integration exists; its two platform-specific flows could not run because the lab guest was inaccessible |
+| Webuzo runtime | Pending | Shared source integration exists; its platform-specific execution remains separate from the Hestia evidence |
+| Offline packaging | Passed | Exact qualified binaries, receipts and notices packaged deterministically; malformed payload/receipt/archive rejection, without runtime activation |
 
 The first native assembly attempts exposed two fixture errors: an insertion at
 the wrong VCL call site and a Python name shadowing an imported module. Those
@@ -84,12 +85,13 @@ general performance forecast.
 
 ## Remaining release work
 
-Webuzo needs its actual platform-specific execution after guest access is
-restored. A separately built binary must not inherit these exact binary receipts
-blindly. The lab builder records real tool/environment inputs; deterministic
-cross-host binary packaging, build-path normalization and release distribution
-remain separate work. There is no release asset or production install from this
-lab record.
+Webuzo needs its actual platform-specific execution. A separately built binary
+must not inherit these exact binary receipts blindly. Deterministic packaging of
+the retained artifacts is complete; see [private packaging](PARALLEL-ESI-PACKAGING.md).
+The lab builder records real tool/environment inputs, but cross-host compiler
+reproducibility, build-path normalization and release distribution remain separate
+work. The exact pESI binary retains debug build paths, so the resulting package
+stays private. There is no release asset or production install from this record.
 
 Private actors were stopped and their exact artifacts exported before cleanup.
 The public tree contains synthetic fixtures and source-level evidence only, not
