@@ -5,13 +5,16 @@ import grp
 import hashlib
 import http.client
 import json
+import os
 from pathlib import Path
 import re
 import secrets
+import socket
+import stat
 import subprocess
 import time
 
-from files import write, write_json
+from files import write, write_json, trusted
 import transaction
 import base64
 from inventory import collect
@@ -90,21 +93,246 @@ def vcls(config):
 def wait_healthy(config, timeout=None):
     from cli import AuthenticationError
     while True:
-        body = None
+        unit = native_state()
+        if unit.get('LoadState') == 'not-found' or unit.get('ActiveState') in ('failed', 'inactive', 'deactivating'):
+            raise RuntimeError('The native Varnish service stopped before readiness')
+        pid = unit.get('MainPID', '0')
+        has_manager = pid.isdecimal() and int(pid) > 0
+        if ((unit.get('ActiveState') == 'active' and (not has_manager or unit.get('SubState') == 'exited')) or
+                (has_manager and _process(int(pid)) is None)):
+            raise RuntimeError('The native Varnish manager exited before readiness')
+        if unit.get('ActiveState') == 'activating' and not has_manager:
+            time.sleep(.2)
+            continue
         try:
             body = admin(config, 'status').stdout
         except AuthenticationError:
             raise RuntimeError('The native Varnish administrator credential is not active') from None
-        except (OSError, RuntimeError, subprocess.SubprocessError):
-            pass
-        if body and b'running' in body:
+        except (ConnectionRefusedError, ConnectionResetError):
+            time.sleep(.2)
+            continue
+        if body.strip() == b'Child in state running':
             return
-        if body and b'stopped' in body:
-            raise RuntimeError('The native Varnish child is stopped')
-        state = subprocess.run(['systemctl', 'is-active', 'varnish'], capture_output=True, text=True)
-        if state.stdout.strip() in ('failed', 'inactive', 'deactivating', 'unknown'):
-            raise RuntimeError('Varnish did not become healthy') from None
+        if body.strip() not in (b'Child in state starting', b'Child in state died, (restarting)'):
+            if body.strip() != b'Child in state stopped' or unit.get('ActiveState') != 'activating':
+                raise RuntimeError('The native Varnish child is not starting or running')
         time.sleep(.2)
+
+
+def native_state():
+    result = subprocess.run(['systemctl', 'show', 'varnish',
+        '--property=LoadState,ActiveState,SubState,MainPID,ControlPID,ControlGroup,Job'],
+        capture_output=True, text=True, timeout=None)
+    if result.returncode:
+        raise RuntimeError('The native Varnish unit state could not be established')
+    return dict(line.split('=', 1) for line in result.stdout.splitlines() if '=' in line)
+
+
+def _process(pid):
+    """An actual PID/start identity; exited and zombie processes are terminal."""
+    proc = Path('/proc')/str(pid)
+    try:
+        first = (proc/'stat').read_text().rsplit(')', 1)[1].split()
+        if first[0] in ('Z', 'X', 'x'): return None
+        command = (proc/'cmdline').read_bytes().rstrip(b'\0').split(b'\0')
+        second = (proc/'stat').read_text().rsplit(')', 1)[1].split()
+        if second[0] in ('Z', 'X', 'x'): return None
+        if first[19] != second[19]:
+            raise RuntimeError('A native process identity changed during observation')
+        return dict(pid=int(pid), start=int(first[19]), ppid=int(first[1]), command=command)
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+
+
+def _unit_processes(unit):
+    group = unit.get('ControlGroup') or '/system.slice/varnish.service'
+    if (not group.startswith('/') or '..' in Path(group).parts or
+            Path(group).name != 'varnish.service'):
+        raise ValueError('The native Varnish cgroup is not owned')
+    root = Path('/sys/fs/cgroup')/group.lstrip('/')
+    result = {}
+    if root.exists():
+        if root.is_symlink(): raise ValueError('The native Varnish cgroup is linked')
+        paths = list(root.rglob('cgroup.procs'))
+        if not paths:
+            raise RuntimeError('The native Varnish cgroup could not be observed')
+        for path in paths:
+            if path.is_symlink(): raise ValueError('The native Varnish cgroup is linked')
+            for value in path.read_text().split():
+                entry = _process(int(value))
+                if entry is not None: result[entry['pid']] = entry
+    for key in ('MainPID', 'ControlPID'):
+        value = unit.get(key, '0')
+        if not value.isdecimal(): raise ValueError('Invalid native Varnish PID')
+        if int(value):
+            entry = _process(int(value))
+            if entry is not None: result[entry['pid']] = entry
+    return result
+
+
+def owned_processes(config):
+    """Prove this fixed base instance; never enumerate unrelated host processes."""
+    verify_native_unit()
+    unit = native_state()
+    if unit.get('ActiveState') != 'active' or (unit.get('Job') or '0').split()[0] != '0':
+        raise RuntimeError('The native Varnish service is not stably active')
+    processes = _unit_processes(unit)
+    manager = processes.get(int(unit.get('MainPID', '0')))
+    if manager is None: raise RuntimeError('The native Varnish manager is unavailable')
+    # Compare the actual argv to this adapter's existing startup owner. This
+    # also refuses attached/clustered overrides and duplicate -f/-S/-T/-n flags,
+    # without inventing a second command-line parser or trusting mere substrings.
+    from maintenance import service_dropin
+    expected = next(line.removeprefix('ExecStart=') for line in service_dropin(config).splitlines()
+                    if line.startswith('ExecStart=') and line != 'ExecStart=')
+    if manager['command'] != [os.fsencode(value) for value in expected.split()]:
+        raise RuntimeError('The native manager does not use the exact owned startup command')
+    for path in (CONFIG/'.addon-owner', ACTIVE, CONFIG/'admin.secret'): trusted(path)
+    if (CONFIG/'.addon-owner').read_text().strip() != 'varnish-for-hestia':
+        raise ValueError('The native bootstrap configuration is not owned')
+    # Include manager descendants, including children racing with the cgroup read.
+    pending = list(processes.values())
+    while pending:
+        entry = pending.pop()
+        path = Path('/proc')/str(entry['pid'])/'task'/str(entry['pid'])/'children'
+        try: children = path.read_text().split()
+        except (FileNotFoundError, ProcessLookupError): continue
+        for value in children:
+            child = _process(int(value))
+            if child is not None and child['ppid'] == entry['pid'] and child['pid'] not in processes:
+                processes[child['pid']] = child
+                pending.append(child)
+    return tuple((entry['pid'], entry['start']) for entry in processes.values())
+
+
+def owned_vcl_sources(config, previous=None):
+    """Prove every actual extra generation BEFORE recover/apply/normal prune.
+
+    Boot belongs to the actual verified bootstrap instance, not to today's disk
+    source. Never dump a possibly truncated VCL or assert boot == current ACTIVE.
+    """
+    owned_processes(config)
+    result = {}
+    rows = vcls(config)
+    if sum(row.get('status') == 'active' for row in rows) != 1:
+        raise RuntimeError('The actual native VCL list has no unique active generation')
+    for row in rows:
+        name = row['name']
+        if name == 'boot': continue
+        match = re.fullmatch(r'hvh_gen_([0-9a-f]{32})(?:_[0-9a-f]{8})?', name)
+        if match is None:
+            raise RuntimeError('An unproved additional VCL was retained; optional removal cannot discard it')
+        path = CONFIG/'generations'/(name+'.vcl')
+        if not path.exists() and not path.is_symlink() and previous is not None and name in previous:
+            source = previous[name]
+        else:
+            trusted(path)
+            source = path.read_bytes()
+        if hashlib.sha256(source).hexdigest()[:32] != match[1]:
+            raise RuntimeError('An additional loaded VCL differs from its owned source identity')
+        result[name] = source
+    return result
+
+
+def assert_inactive():
+    unit = native_state()
+    if (unit.get('ActiveState') not in ('inactive', 'failed') and unit.get('LoadState') != 'not-found'):
+        raise RuntimeError('The native Varnish service is active or transitioning')
+    if (unit.get('Job') or '0').split()[0] != '0' or _unit_processes(unit):
+        raise RuntimeError('The native Varnish unit still has a process or pending job')
+    # Native default -n, matching the actual fixed Hestia ExecStart above. A
+    # removed executable is irrelevant: a live instance can outlast its binary.
+    instance = Path('/var/lib/varnish')/socket.gethostname()
+    if instance.exists() or instance.is_symlink():
+        trusted(instance, True)
+        pidfile = instance/'_.pid'
+        if pidfile.exists() or pidfile.is_symlink():
+            trusted(pidfile)
+            value = pidfile.read_text().strip()
+            if not value.isdecimal(): raise ValueError('Invalid native cache-instance PID')
+            entry = _process(int(value))
+            if entry is not None and entry['command'] and Path(os.fsdecode(entry['command'][0])).name == 'varnishd':
+                raise RuntimeError('A native cache-instance process is still alive')
+
+
+def assert_optional_inactive(expected_source, candidates):
+    assert_inactive()
+    if ACTIVE.exists() or ACTIVE.is_symlink():
+        trusted(ACTIVE)
+        source = ACTIVE.read_bytes()
+        if source != expected_source or re.search(rb'\bimport\s+pesi\b', source):
+            raise RuntimeError('An unproved optional ESI startup reference remains')
+
+
+def activate_committed_serial(config, previous_sources):
+    """Ordinary apply/load/use/prune, with no route or application mutation."""
+    sources = owned_vcl_sources(config, previous_sources)
+    trusted(STORE/'applied.json')
+    state = json.loads((STORE/'applied.json').read_text())
+    apply(state, state, {}, config, changes=[], parallel_publish=False, native_only=True, _retiring=True)
+    sources.update(owned_vcl_sources(config, sources))
+    active = next(row['name'] for row in vcls(config) if row['status'] == 'active')
+    prune(config, [active])
+    return sources
+
+
+def assert_optional_unloaded(config, expected_source, candidates, previous_sources):
+    """Only an observed owned remaining reference can require ONE restart."""
+    if re.search(rb'\bimport\s+pesi\b', expected_source):
+        raise RuntimeError('The committed retirement policy still imports optional ESI')
+    paths = {path for build in candidates for path in build['paths']}
+    inodes = {(os.major(dev), os.minor(dev), ino) for build in candidates for dev, ino in build['inodes']}
+    hashes = {build['moduleSha256'] for build in candidates}
+    def observe():
+        sources = owned_vcl_sources(config, previous_sources)
+        active = next(row['name'] for row in vcls(config) if row['status'] == 'active')
+        if sources.get(active) != expected_source:
+            raise RuntimeError('The actual active VCL is not the committed serial policy')
+        retained = False
+        for source in sources.values():
+            for match in re.finditer(rb'^\s*import\s+pesi\b([^;]*);', source, re.M):
+                imported = re.fullmatch(rb'\s+from\s+("(?:[^"\\]|\\.)*")\s*', match[1])
+                if imported is None or json.loads(imported[1]) not in paths:
+                    raise RuntimeError('An unproved optional ESI VCL import was retained')
+                retained = True
+        processes = owned_processes(config)
+        for pid, start in processes:
+            proc = Path('/proc')/str(pid)
+            for line in (proc/'maps').read_text().splitlines():
+                fields = line.split(maxsplit=5)
+                if len(fields) < 6: continue
+                path = fields[5].removesuffix(' (deleted)')
+                major, minor = fields[3].split(':')
+                identity = (int(major, 16), int(minor, 16), int(fields[4]))
+                if identity in inodes:
+                    retained = True
+                elif path in paths or re.search(r'(?:^|/)(?:libvmod_|_vmod_)pesi(?:[.\-]|$)', path):
+                    # Varnish caches copies, sometimes unlinks them while still
+                    # mapped. Read that exact scoped mapping, not a pathname
+                    # replacement; unknown optional mappings never grant restart.
+                    mapped = proc/'map_files'/fields[0]
+                    with mapped.open('rb') as stream:
+                        info = os.fstat(stream.fileno())
+                        if ((os.major(info.st_dev), os.minor(info.st_dev), info.st_ino) != identity or
+                                not stat.S_ISREG(info.st_mode) or
+                                hashlib.file_digest(stream, 'sha256').hexdigest() not in hashes):
+                            raise RuntimeError('An unproved optional native mapping was retained')
+                    retained = True
+            current = _process(pid)
+            if current is None or current['start'] != start:
+                raise RuntimeError('The native Varnish process changed during the unload check')
+        return processes, retained
+    previous, retained = observe()
+    if not retained: return
+    routing.run('systemctl', 'restart', 'varnish')
+    wait_healthy(config)
+    previous_sources.update(activate_committed_serial(config, previous_sources))
+    for pid, start in previous:
+        current = _process(pid)
+        if current is not None and current['start'] == start:
+            raise RuntimeError('A previous native Varnish process still retains optional code')
+    if observe()[1]:
+        raise RuntimeError('An owned reference still retains optional ESI after restart')
 
 
 def purge(config, site):
@@ -129,13 +357,22 @@ def prune(config, keep_names):
             file.unlink()
 
 
-def apply(state, previous, inventory, config, changes=None, cookie_ops=None, journal=None):
-    if changes is None:
+def apply(state, previous, inventory, config, changes=None, cookie_ops=None, journal=None,
+          *, parallel_publish=True, native_only=False, _retiring=False):
+    # Root maintenance may change optional delivery on stored sites without
+    # touching panel routes, inventory, web services or application settings.
+    if _retiring and not native_only:
+        raise ValueError('Optional ESI retirement is root native-only maintenance')
+    if native_only:
+        if changes not in (None, []) or cookie_ops:
+            raise ValueError('Native-only maintenance cannot change routes or applications')
+        changes = []
+    elif changes is None:
         progress.stage('Preparing managed proxy routes')
         changes = routing.plan(state, inventory, config)
     progress.stage('Rendering the Varnish policy')
     parallel = parallel_esi_state.candidate(state, config, STORE,
-        runtime_root=CONFIG/'parallel-esi', publish=True)
+        runtime_root=CONFIG/'parallel-esi', publish=parallel_publish, _retiring=_retiring)
     program = render(state, config, parallel=parallel)
     digest = hashlib.sha256(program.encode()).hexdigest()
     base_name = 'hvh_gen_' + digest[:32]
@@ -174,7 +411,10 @@ def apply(state, previous, inventory, config, changes=None, cookie_ops=None, jou
         if needs_activation:
             progress.stage('Activating the compiled VCL')
             admin(config, 'vcl.use', name)
-        route_result, routing_undo = routing.apply(changes, routing.apache_config(inventory, config['origin_port']))
+        if native_only:
+            route_result = {'route_updates': 0, 'apache_updated': False}
+        else:
+            route_result, routing_undo = routing.apply(changes, routing.apache_config(inventory, config['origin_port']))
         old_sites = {site['id']: site for owner in (previous or {}).get('owners', {}).values() for site in owner['sites'].values()}
         old_profiles = copy.deepcopy(previous or {})
         profile_settings.consolidate(old_profiles)
@@ -240,13 +480,36 @@ def record_cookie_rollback(operations):
     return preserved
 
 
-def recover_pending(config_override=None, cookie_report=None):
-    from cache_size import recover
-    recover()
+def recover_pending(config_override=None, cookie_report=None, *, native_sources=None, native_only=False):
     record = transaction.read(STORE, transaction_paths())
+    if native_only or (record is not None and record['extra'].get('native_only') is True):
+        if any((STORE/name).exists() or (STORE/name).is_symlink()
+               for name in ('resize.json', 'install.json', 'restore.json')):
+            raise RuntimeError('Finish unrelated pending maintenance before optional ESI recovery')
+        if record is not None and record['extra'].get('native_only') is not True:
+            raise RuntimeError('Finish the unrelated pending apply before optional ESI recovery')
+    else:
+        from cache_size import recover
+        recover()
     if record is None:
         return False
     extra = record['extra']
+    if extra.get('native_only') is True:
+        # Optional root maintenance has no route/application changes to undo.
+        # In particular its recovery must not restart a quiet base service.
+        config = config_override
+        if extra.get('local_started'):
+            if config is None:
+                trusted(CONFIG/'settings.json')
+                config = json.loads((CONFIG/'settings.json').read_text())
+            owned_vcl_sources(config, native_sources)
+        transaction.restore_files(record)
+        if extra.get('local_started'):
+            trusted(STORE/'applied.json')
+            state = json.loads((STORE/'applied.json').read_text())
+            apply(state, state, {}, config, changes=[], parallel_publish=False, native_only=True)
+        transaction.finish(STORE)
+        return True
     def persist():
         write_json(STORE/'apply.json', record)
     cookie_bridge.rollback(extra.get('cookie_operations', []), persist)

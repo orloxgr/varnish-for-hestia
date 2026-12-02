@@ -5,6 +5,40 @@ evidence, not a new release, production deployment or general speedup claim.
 Parallel ESI defaults to off. Basic remains without ESI; serial ESI and the
 application's operation without Varnish remain supported.
 
+## Optional-module retirement: source-only checkpoint
+
+The root maintenance entry point now accepts `remove-parallel-esi` without an
+archive argument. Backup, restore and whole-addon uninstall still require their
+archive path. This operation uses the existing addon operation lock and switches
+all stored site choices off without discovering accounts or changing website
+routes, application settings, the cookie module, or ordinary serial ESI.
+
+The existing native apply and committed prestart owners render serial policy
+without publishing optional code. The running unit, manager/start identity,
+additional loaded generations and scoped process mappings must establish native
+ownership before retirement. Native boot ownership is distinct from the current
+generated source; no potentially truncated `vcl.show` dump is used as proof.
+Only observed, proved optional references can trigger one ordinary restart. A
+quiet repeat does not restart Varnish, and an inactive or removed base is never
+started or enabled. Unrelated pending maintenance is refused.
+
+The shared filesystem helper accepts the exact known legacy and current build
+receipts, including when a known binary is already absent. Unknown files or
+unproved references are retained. The same receipt survives interrupted folder
+removal; partial results remain incomplete and final metadata comes from actual
+remaining files. Failure to finalize the committed policy also forces an
+incomplete result and a nonzero command exit.
+
+Hestia proves a cached VMOD copy by its actual scoped mapping inode and bytes
+through `/proc/PID/map_files`; a denied read is an explicit refusal, with no
+capability or unit changes. The Webuzo adapter uses its own existing mapped-file
+path and inode/hash boundary. A filename alone grants neither restart nor removal.
+
+This checkpoint has source/static review only. No Hestia retirement, native
+unload, readiness or new qualification result is claimed. Earlier lifecycle
+results below describe their recorded source and artifacts; their witnesses
+must not be relabelled as matching this changed source.
+
 ## Initial qualified inputs and attribution
 
 - Engine: Varnish 9.1.0, revision

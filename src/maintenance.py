@@ -13,7 +13,7 @@ import stat
 import subprocess
 import tempfile
 
-from files import write, write_json, ensure_owned_directory
+from files import write, write_json, ensure_owned_directory, trusted
 from inventory import collect
 from registry import desired_state, locked_store
 from vcl import render
@@ -38,6 +38,131 @@ MARKER = '# Managed by ' + ID
 def root_only():
     if os.geteuid() != 0 or os.environ.get('SUDO_USER') == 'hestiaweb':
         raise ValueError('This command requires an administrator root shell')
+
+
+def remove_parallel_esi():
+    """Retire optional pESI under manage.py's ONE existing operation lock.
+
+    No inventory reconciliation, application calls, route changes, package
+    uninstall or service enable/start. Ordinary native apply owns serial VCL.
+    """
+    import parallel_esi_state
+    import parallel_esi_storage
+    root_only()
+    unit = service.native_state()
+    active = unit.get('ActiveState') == 'active'
+    if not active: service.assert_inactive()
+    for name in ('install.json', 'restore.json', 'resize.json'):
+        if (service.STORE/name).exists() or (service.STORE/name).is_symlink():
+            raise RuntimeError('Finish the unrelated pending installation, restore or resize before optional ESI removal')
+    record = transaction.read(service.STORE, service.transaction_paths())
+    pending = record is not None
+    if pending and record['extra'].get('native_only') is not True:
+        raise RuntimeError('Finish the unrelated pending apply before optional ESI removal')
+    if pending and not active:
+        raise RuntimeError('Recovery is required before optional ESI removal; the inactive service was not started')
+    sources = {}
+    config_path = service.CONFIG/'settings.json'
+    config = None
+    if config_path.exists() or config_path.is_symlink():
+        trusted(config_path)
+        config = json.loads(config_path.read_text())
+    if active:
+        if config is None: raise RuntimeError('The active native service has no owned addon settings')
+        # Prove additional generations before recovery's normal prune can touch
+        # them; retain actual proved bytes through discarded-but-busy states.
+        sources.update(service.owned_vcl_sources(config))
+        if pending:
+            service.recover_pending(config_override=config, native_sources=sources, native_only=True)
+            trusted(config_path)
+            config = json.loads(config_path.read_text())
+            sources.update(service.owned_vcl_sources(config, sources))
+        service.owned_processes(config)
+    state_paths = (service.STORE/'desired.json', service.STORE/'applied.json')
+    states = {}
+    for path in state_paths:
+        if path.exists() or path.is_symlink():
+            trusted(path)
+            value = json.loads(path.read_text())
+            if value.get('schema') != 1 or value.get('kind') != 'varnish' or not isinstance(value.get('owners'), dict):
+                raise ValueError('Unsupported stored Varnish state')
+            states[path] = value
+    applied_path = state_paths[1]
+    if (active or service.ACTIVE.exists() or service.ACTIVE.is_symlink()) and (applied_path not in states or config is None):
+        raise RuntimeError('The startup policy has no committed addon state; optional files were retained')
+    updated = copy.deepcopy(states)
+    disabled = 0
+    for state in updated.values():
+        # Preserve desired vs applied differences and retired slots. Only this
+        # explicit switch changes; never discover or rewrite account inventory.
+        owners = [*state['owners'].values(), *state.get('retired', [])]
+        for owner in owners:
+            for site in [*owner.get('sites', {}).values(), *owner.get('retired_sites', [])]:
+                disabled += int(site.get('parallel_esi') is True)
+                site['parallel_esi'] = False
+    if active:
+        transaction.begin(service.STORE, service.transaction_paths(),
+                          {'native_only': True, 'local_started': False})
+        def journal(**updates):
+            record = transaction.read(service.STORE, service.transaction_paths())
+            record['extra'].update(updates)
+            write_json(service.STORE/'apply.json', record)
+        try:
+            for path, state in updated.items():
+                if states[path] != state: write_json(path, state)
+            sources.update(service.owned_vcl_sources(config, sources))
+            service.apply(updated[applied_path], states[applied_path], {}, config,
+                          changes=[], journal=journal, parallel_publish=False, native_only=True, _retiring=True)
+            sources.update(service.owned_vcl_sources(config, sources))
+            transaction.finish(service.STORE)
+        except Exception:
+            service.recover_pending(config_override=config, native_sources=sources, native_only=True)
+            raise
+    else:
+        # Each switch-only write is atomic and retryable. No active native
+        # transaction may be recovered by starting an inactive/uninstalled base.
+        for path, state in updated.items():
+            if states[path] != state: write_json(path, state)
+
+    def finalize():
+        # Use the same committed startup owner both before and after deletion.
+        # No nested operation lock, no publication of the retiring .so.
+        parallel_esi_state._prepare_boot_locked(service.STORE, service.CONFIG,
+            _retiring=True)
+        if active:
+            sources.update(service.activate_committed_serial(config, sources))
+        if service.ACTIVE.exists() or service.ACTIVE.is_symlink():
+            trusted(service.ACTIVE)
+            source = service.ACTIVE.read_bytes()
+            if re.search(rb'\bimport\s+pesi\b', source):
+                raise RuntimeError('The committed startup policy still imports optional ESI')
+            return source
+        return None
+
+    expected = finalize()
+    report = None
+    try:
+        report = parallel_esi_storage.retire(service.STORE, service.CONFIG/'parallel-esi',
+            trusted=trusted, assert_unloaded=(
+                lambda candidates: service.assert_optional_unloaded(config, expected, candidates, sources)) if active else (
+                lambda candidates: service.assert_optional_inactive(expected, candidates)))
+    except (OSError, ValueError, RuntimeError) as error:
+        # Shared preflight failures precede deletion. Keep a truthful incomplete
+        # root report and still refresh metadata from what actually remains.
+        report = dict(complete=False, removed=[], already_absent=[], retained=[], error=str(error))
+    try:
+        final_source = finalize()
+        if active:
+            current = next(row['name'] for row in service.vcls(config) if row['status'] == 'active')
+            if service.owned_vcl_sources(config, sources).get(current) != final_source:
+                raise RuntimeError('The actual active VCL differs from the final committed serial policy')
+        else:
+            service.assert_optional_inactive(final_source, ())
+    except (OSError, ValueError, RuntimeError) as error:
+        report['complete'] = False
+        report['finalization_error'] = str(error)
+    return dict(report, ok=report['complete'], operation='remove-parallel-esi',
+                disabled_stored_choices=disabled, native_service_was_active=active)
 
 
 def private_path(value):
