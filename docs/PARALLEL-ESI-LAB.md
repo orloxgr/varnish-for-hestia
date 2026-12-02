@@ -5,7 +5,7 @@ evidence, not a new release, production deployment or general speedup claim.
 Parallel ESI defaults to off. Basic remains without ESI; serial ESI and the
 application's operation without Varnish remain supported.
 
-## Qualified inputs and attribution
+## Initial qualified inputs and attribution
 
 - Engine: Varnish 9.1.0, revision
   `ffd36e9db9a1ec2bf6637deda180a87d40a13d0f`, with its matching installed SDK.
@@ -49,7 +49,9 @@ of administrator limits.
 | Cancellation and invalidation | Passed by the application coordinator | Actual renderer gate, cancelled client, real purge while rendering, late completion, new publication content and subsequent zero-PHP HIT |
 | Webuzo runtime | Pending | Shared source integration exists; its platform-specific execution remains separate from the Hestia evidence |
 | Offline packaging | Passed | Exact qualified binaries, receipts and notices packaged deterministically; malformed payload/receipt/archive rejection, without runtime activation |
-| Nested gzip and HTTP errors | Failed; release blocker | Under unchanged native flags, serial returned the complete gzip document with two synthetic HTTP 503 components; pESI truncated delivery |
+| Initial nested gzip and HTTP errors | Failed; retained | Under unchanged native flags, serial returned the complete gzip document with two synthetic HTTP 503 components; the initial pESI binary truncated delivery |
+| Patched native qualification | Passed | Both original qualification scenarios ran on the same newly built optional module and the unchanged exact cookie module |
+| Patched nested gzip and HTTP errors | Passed within scope | The exact default-feature-OFF failure now matches serial; a separate feature-ON/all-continue case suppresses error bodies and preserves the complete document |
 
 The first native assembly attempts exposed two fixture errors: an insertion at
 the wrong VCL call site and a Python name shadowing an imported module. Those
@@ -84,9 +86,9 @@ OFF/ON workload or a pESI peak measurement. No native memory/worker savings are
 claimed. The event-gated independent-MISS test establishes concurrency, not a
 general performance forecast.
 
-## Remaining release work
+## Error parity repair and remaining work
 
-The additional native composition flow has exposed an error-handling mismatch.
+The additional native composition flow exposed an error-handling mismatch.
 It uses two ESI levels, an independent sibling, real origin/client gzip and
 `onerror="continue"` includes for a failing leaf and tail. With the existing
 `esi_include_onerror` feature disabled, serial returned valid complete gzip
@@ -96,12 +98,48 @@ control headers. The complete serial response intentionally contains the
 synthetic 503 component bodies under these native defaults; this is not a claim
 that `onerror` suppresses them with that feature disabled.
 
-Source review identifies different non-200 handling in the pinned pESI and native
-serial delivery code. No feature flag, engine source, binary or compatibility
-receipt was changed to conceal the failure. The original two qualified native
-scenarios remain their own limited evidence; they do not prove error parity or
-release readiness. A repair needs explicit source/build attribution and a rerun
-of this failed flow before release.
+Source review identified different non-200 handling in the pinned pESI and native
+serial delivery code. The optional module now carries the reviewed
+`serial-error-parity-v1` source patch. Its two full source replacements preserve
+the upstream BSD notices. The canonical patch manifest SHA-256 is
+`c4d07e49f3956a3efd120bb22858d0ac0f95b0718d514f4693b52c79b633f053`.
+The builder checks both original sources and both replacement assets before any
+replacement, and records the patch in a new build recipe and identity. The
+native engine, global VMODs and administrator settings were not changed.
+
+New artifact identities, separate from the initial ones above:
+
+- pESI DSO SHA-256:
+  `7195b45a9ab35238aa689abbf76f0179ea5eab5d629b9adb6116bdb56c9faf49`.
+- Build identity:
+  `0435788ea58c3d8ec8ffdc119c39b2c5c50c386420e7d5552b6dea73e1d4a8c6`.
+- Hestia compatibility fingerprint:
+  `17431d6b826fe20dde25184b3f9fbf7d76a3a03d4f43ec5b8340659947edd324`.
+- Qualification identity:
+  `6764696db6fa6b9b35eb8e5ce9b293e7c40693232389b82520deaa0edb1a4d3f`.
+
+Both existing qualification scenarios passed on this same new DSO and the exact
+unchanged cookie module. A private post-test metadata fixture initially requested
+a fingerprint before publishing its readable runtime copy. The native tests had
+already passed. Only metadata publication was corrected through the existing
+owner, followed by verification of the actual published DSO and current
+policy/module fingerprint; the passed native cases were not repeated.
+
+The subsequent two-case composition cycle used the exact packaged new DSO and
+the real Hestia candidate/render/apply owners in a normal native jail. The first
+case repeated the exact failing default-feature-OFF mixed-include document.
+Serial and parallel returned identical 224-byte valid gzip responses, complete
+ordered HTML and the same two synthetic 503 components. The second explicitly
+enabled `esi_include_onerror` only in its isolated test process and used all
+`onerror="continue"` includes. Both modes returned identical 160-byte valid gzip,
+omitted both error bodies and delivered the complete tail. The actual native
+feature value was checked in each case. All four responses omitted cookies and
+private control headers; public diagnostic headers remained available.
+
+This establishes those specific behaviors. Mixed-include feature-ON abort
+behavior, the separate private CAS conflict flow and Webuzo platform execution
+remain pending. Neither source review nor the two initial qualification cases
+alone establish those results. No release or production deployment is claimed.
 
 Two preceding fixture attempts are retained separately: a nested body without
 the required leading XML character, cancelled explicitly with owned cleanup;
