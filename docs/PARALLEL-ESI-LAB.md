@@ -5,7 +5,7 @@ evidence, not a new release, production deployment or general speedup claim.
 Parallel ESI defaults to off. Basic remains without ESI; serial ESI and the
 application's operation without Varnish remain supported.
 
-## Optional-module retirement: source-only checkpoint
+## Optional-module retirement
 
 The root maintenance entry point now accepts `remove-parallel-esi` without an
 archive argument. Backup, restore and whole-addon uninstall still require their
@@ -34,10 +34,11 @@ through `/proc/PID/map_files`; a denied read is an explicit refusal, with no
 capability or unit changes. The Webuzo adapter uses its own existing mapped-file
 path and inode/hash boundary. A filename alone grants neither restart nor removal.
 
-This checkpoint has source/static review only. No Hestia retirement, native
-unload, readiness or new qualification result is claimed. Earlier lifecycle
-results below describe their recorded source and artifacts; their witnesses
-must not be relabelled as matching this changed source.
+The initial retirement checkpoint received source/static review. The subsequent
+qualification and actual root-command lifecycle are recorded below under
+[Root retirement with isolated operational bindings](#root-retirement-with-isolated-operational-bindings).
+Earlier lifecycle results describe their own source and artifacts; their
+witnesses must not be relabelled as matching changed executable source.
 
 ## Initial qualified inputs and attribution
 
@@ -203,11 +204,10 @@ process birth, so these are functional observations, not an isolated module
 memory-cost or peak-savings benchmark. Artifacts were exported, owned process
 references reached zero and only the owned fixture paths were removed.
 
-Clean removal of the optional pESI module remains separate work in its existing
-storage owner. That operation must preserve the base adapter, cookie module and
-working serial ESI. Removing the whole addon or stopping global web/cache
-services is outside this optional-module removal scope; deleting lab directories
-does not prove an optional-module uninstall.
+At that checkpoint, clean optional-module removal remained separate work in its
+existing storage owner. The later root-command lifecycle below exercises that
+operation while preserving the base adapter, cookie module and working serial
+ESI. Whole-addon removal and deletion of lab directories remain distinct actions.
 
 Two preceding fixture attempts are retained separately: a nested body without
 the required leading XML character, cancelled explicitly with owned cleanup;
@@ -235,3 +235,79 @@ stays private. There is no release asset or production install from this record.
 Private actors were stopped and their exact artifacts exported before cleanup.
 The public tree contains synthetic fixtures and source-level evidence only, not
 customer logs, browser cookie values, credentials or private runtime receipts.
+
+## Root retirement with isolated operational bindings
+
+The executable source anchor is
+`7dcd9dafd5494cf642c67eee2a0ddbbb46565f25`. The two existing public-sibling and
+prepared-private-owner qualification cases both passed in 11.543 seconds on that
+source, using the same patched pESI and cookie DSOs recorded above. Neither
+binary was rebuilt. The existing qualification owner bound the actual new
+scenario inputs and event digests to these identities:
+
+- Compatibility fingerprint:
+  `dbe077eebd77eae296890175813b0ae820dc20d8c8153bf13bab4bc3470402c4`.
+- Qualification identity:
+  `c641cdde25a34a1e1a4834f1c8f485651762951a3bf37bea7ec44b47117203f3`.
+
+No earlier witness was copied into those new results. Qualification observations
+and the later root-removal lifecycle have separate retained evidence.
+
+Two subsequent coherent lifecycle cases passed using real isolated systemd
+units, native processes/cgroups, authenticated TCP CLI and the actual
+`tools/manage.py remove-parallel-esi` root entry point. Recorded operational
+bindings changed only the external unit names, paths, instance directories,
+module search paths and endpoints in three nonprojected ownership files. The
+other 351 original files, including all 12 projected adapter files and shared
+native/policy sources, remained byte-identical. Private dispatchers supplied the
+existing root-side cookie-module path argument and called the committed owners;
+they supplied no process, CLI or unload-result stubs. The actual initial native
+fingerprint and qualification headers matched the new identities before ON.
+
+The active case observed an absent flag reporting default OFF, ON/OFF/ON,
+physical absence of both optional DSO payloads with receipts retained, serial
+prestart/restart, rejection of an intact old witness, restoration of the current
+qualification, and qualified ON again. The actual root command then removed the
+proved optional files, disabled stored choices and retained functional serial
+ESI. Repeating the command preserved the actual manager PID/start identity.
+Settings and administrator-secret bytes were unchanged; desired/applied state
+changed only in the stored parallel switches. This repeat observation does not
+establish a separate warm-HIT or worker-memory benchmark.
+
+The inactive case used retained committed configuration with `installed=False`
+and a known optional payload already absent. Both first and repeated root removal
+completed without starting or enabling the unit. Native activation timestamps,
+invocation identity, execution PID and restart history remained unchanged around
+each call, alongside the inactive unit/cgroup/process checks.
+
+The final explicit stop of the active fixture recorded PID 1 sending SIGTERM,
+the child exiting with signal 15, and the manager exiting with status
+`64/USAGE`. Systemd recorded that owned unit as `failed` with zero manager/control
+PIDs, no job and no live cgroup processes. Its complete journal and terminal
+status were retained. Closure used the existing owner's inactive-or-failed
+terminal proof; only the owned failed unit was reset after verified export.
+The installed global unit and native feature settings were not changed.
+
+Two earlier attempts remain failed in the retained record. The first stopped
+on a declared SDK-directory prerequisite before creating a root or unit; its
+inactive case never ran. The second completed the active functional steps but
+failed its final comparison of raw global `ExecStart` serialization after
+`daemon-reload`; the inactive case again did not run. Files, native flags, unit
+command and reported global `MainPID` were unchanged, while serialized start-time/PID
+bookkeeping changed. The corrected fixture compares actual process identity,
+loaded unit/dropin files and semantic unit settings, retaining raw stdout
+separately. Those original failures were not rewritten as passes.
+
+The successful cycle retained nine active and two inactive resource samples,
+including six observed manager/worker PID/start identities in the active flow.
+Actual global configuration/module hashes, modes and ownership, process identity,
+feature flags and VM power state were preserved. Full artifacts were exported
+before fresh zero-reference checks and marker/hash-guarded removal of two owned
+roots, two owned unit files and their uploads. Earlier failed attempts remain
+available separately.
+
+This establishes root lifecycle behavior with the recorded isolated operational
+bindings. Installed panel/global-unit rollout, native cookie-builder validation
+and production deployment require their own attribution. Addon version remains
+0.24.30; these observations do not constitute a release or a general performance
+claim.
