@@ -144,6 +144,7 @@ def render(state, config):
   ''' + '\n'.join(dispatch) + '''
   set req.http.X-SCP-Profile = req.http.X-HVH-Profile;
   set req.http.X-SCP-Site = req.http.X-HVH-Site;
+  if (req.http.X-HVH-Profile == "ultracache") { cookie_handoff.request_storage_managed(); }
   call scp_selection_context;
   if (req.esi_level > 0 && req_top.http.X-HVH-Site != req.http.X-HVH-Site) {
     return (synth(403, "Cross-site ESI denied"));
@@ -200,6 +201,7 @@ sub vcl_hit {
   call scp_hit;
 }
 sub vcl_miss {
+  if (cookie_handoff.public_seed_probe()) { return (synth(204,"Public dependency missing")); }
   call scp_private_miss;
   call scp_cookie_miss;
   if (req.http.X-HVH-Soft-Purge == "1") { call hvh_soft_purge; }

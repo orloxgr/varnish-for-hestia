@@ -8,6 +8,7 @@ sub hvh_http_control {
             return (synth(400, "Invalid soft-purge operation"));
         }
         if (req.http.X-UltraCache-Contract) { set req.http.X-HVH-Control = "2"; }
+        cookie_handoff.public_seed_revoke(req.http.X-HVH-Site,req.http.host);
         set req.http.X-HVH-Soft-Purge = "1";
         return (hash);
     }
@@ -29,6 +30,7 @@ sub hvh_http_control {
             call hvh_exact_http_purge;
         }
         if (req.http.X-UltraCache-Operation == "soft-purge") {
+            cookie_handoff.public_seed_revoke(req.http.X-HVH-Site,req.http.host);
             set req.http.X-HVH-Soft-Purge = "1";
             return (hash);
         }
@@ -91,6 +93,7 @@ sub hvh_http_control {
         return (synth(403, "Cache invalidation host denied"));
     }
     if (req.http.X-HVH-Ban-HTML == "1") {
+        cookie_handoff.public_seed_revoke(req.http.X-HVH-Site,req.http.host);
         if (!std.ban("obj.http.X-HVH-Site == " + req.http.X-HVH-Site +
             " && obj.http.X-Cache-Object-Host == " + req.http.host +
             " && obj.http.Content-Type ~ ^text/html")) {
@@ -104,6 +107,7 @@ sub hvh_http_control {
             req.http.X-HVH-Ban-Pattern !~ {"^\^.*\$$"}) {
             return (synth(400, "URL invalidation must be anchored"));
         }
+        cookie_handoff.public_seed_revoke(req.http.X-HVH-Site,req.http.host);
         if (!std.ban("obj.http.X-HVH-Site == " + req.http.X-HVH-Site +
             " && obj.http.X-Cache-Object-Host == " + req.http.host +
             " && obj.http.X-Cache-Object-URL ~ " + req.http.X-HVH-Ban-Pattern)) {
@@ -120,6 +124,7 @@ sub hvh_exact_http_purge {
     if (req.http.X-SCP-Key-URL ~ {"[[:space:]"\\]"}) {
         return (synth(400, "Invalid purge URL"));
     }
+    cookie_handoff.public_seed_revoke(req.http.X-HVH-Site,req.http.host);
     if (!std.ban("obj.http.X-HVH-Site == " + req.http.X-HVH-Site +
         " && obj.http.X-Cache-Object-Host == " + req.http.host +
         " && obj.http.X-Cache-Object-URL == " + req.http.X-SCP-Key-URL)) {

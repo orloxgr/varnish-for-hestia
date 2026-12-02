@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.28 - 2026-12-02
+
+- Seed qualified public fragments from the existing UltraCache render into their ordinary native GET cache objects. A hot parent prepares only its missing public children in one authenticated batch, preserving fresh siblings. This requires the negotiated application capability; Basic keeps its existing cache policy without ESI.
+- Reserve source-qualified request-owned object storage for finite dispatch and reuse URL/query/canonical-key metadata instead of exhausting restart storage or request workspace. Preserve normal hash/Vary rules, HTTP/1 reuse, rollback and abort cleanup without changing global Varnish limits.
+- Retire only invalid pending objects and retry the current original route once after a real purge, including when the application returns an ordinary, declined or private-document fallback. Preserve original guest/inline permissions, private owners and TTL0 behavior; a repeated conflict remains explicit.
+- Verify isolated real WordPress with 12 public and private fragments: warming and subsequent HITs without PHP, cold and partial-miss batches, independent owners with state changes and revoked sessions, and complete current responses followed by HITs after actual purges during rendering. Native mock and fault-injection fixtures cover resource and lifecycle failures. No live installation is included.
+
 ## 0.24.27 - 2026-12-01
 
 - Negotiate a distinct UltraCache guest composition that retains verified public ESI boundaries instead of flattening every child into the guest page. Keep the public parent at its verified lifetime while each public child expires and refreshes independently through its existing endpoint and native cache. Older applications retain the complete guest protocol; Basic remains unchanged.
