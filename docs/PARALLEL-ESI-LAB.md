@@ -49,6 +49,7 @@ of administrator limits.
 | Cancellation and invalidation | Passed by the application coordinator | Actual renderer gate, cancelled client, real purge while rendering, late completion, new publication content and subsequent zero-PHP HIT |
 | Webuzo runtime | Pending | Shared source integration exists; its platform-specific execution remains separate from the Hestia evidence |
 | Offline packaging | Passed | Exact qualified binaries, receipts and notices packaged deterministically; malformed payload/receipt/archive rejection, without runtime activation |
+| Nested gzip and HTTP errors | Failed; release blocker | Under unchanged native flags, serial returned the complete gzip document with two synthetic HTTP 503 components; pESI truncated delivery |
 
 The first native assembly attempts exposed two fixture errors: an insertion at
 the wrong VCL call site and a Python name shadowing an imported module. Those
@@ -84,6 +85,38 @@ claimed. The event-gated independent-MISS test establishes concurrency, not a
 general performance forecast.
 
 ## Remaining release work
+
+The additional native composition flow has exposed an error-handling mismatch.
+It uses two ESI levels, an independent sibling, real origin/client gzip and
+`onerror="continue"` includes for a failing leaf and tail. With the existing
+`esi_include_onerror` feature disabled, serial returned valid complete gzip
+(224 wire bytes); the same pESI composition returned 58 bytes and failed with
+`IncompleteRead` and gzip `EOFError`. Neither response exposed cookies or private
+control headers. The complete serial response intentionally contains the
+synthetic 503 component bodies under these native defaults; this is not a claim
+that `onerror` suppresses them with that feature disabled.
+
+Source review identifies different non-200 handling in the pinned pESI and native
+serial delivery code. No feature flag, engine source, binary or compatibility
+receipt was changed to conceal the failure. The original two qualified native
+scenarios remain their own limited evidence; they do not prove error parity or
+release readiness. A repair needs explicit source/build attribution and a rerun
+of this failed flow before release.
+
+Two preceding fixture attempts are retained separately: a nested body without
+the required leading XML character, cancelled explicitly with owned cleanup;
+and an assertion that incorrectly rejected public diagnostic headers along with
+private control headers. Correcting those fixture errors exposed the product
+failure above. They are not product acceptance passes. The isolated native
+processes stopped, module hashes remained unchanged and private artifacts were
+exported before the owned directories were removed. The VM's user-selected
+power state was preserved.
+
+Resource point snapshots were captured before, during the event-held request
+and after delivery. Both modes reported 200 native pool threads, no queued or
+limited threads and no workspace overflow. Worker process thread counts were
+218/219. These snapshots are neither peak measurements nor evidence of memory
+or worker savings, especially since parallel delivery failed.
 
 Webuzo needs its actual platform-specific execution. A separately built binary
 must not inherit these exact binary receipts blindly. Deterministic packaging of
