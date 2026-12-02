@@ -52,6 +52,7 @@ of administrator limits.
 | Initial nested gzip and HTTP errors | Failed; retained | Under unchanged native flags, serial returned the complete gzip document with two synthetic HTTP 503 components; the initial pESI binary truncated delivery |
 | Patched native qualification | Passed | Both original qualification scenarios ran on the same newly built optional module and the unchanged exact cookie module |
 | Patched nested gzip and HTTP errors | Passed within scope | The exact default-feature-OFF failure now matches serial; a separate feature-ON/all-continue case suppresses error bodies and preserves the complete document |
+| Patched optional-module lifecycle | Passed within scope | Unset default OFF, ON/OFF, native apply rollback, physical DSO absence with pointer present, old-witness rejection, serial restart and exact restoration on the same new artifact |
 
 The first native assembly attempts exposed two fixture errors: an insertion at
 the wrong VCL call site and a Python name shadowing an imported module. Those
@@ -137,9 +138,42 @@ feature value was checked in each case. All four responses omitted cookies and
 private control headers; public diagnostic headers remained available.
 
 This establishes those specific behaviors. Mixed-include feature-ON abort
-behavior, the separate private CAS conflict flow and Webuzo platform execution
-remain pending. Neither source review nor the two initial qualification cases
-alone establish those results. No release or production deployment is claimed.
+behavior and the separate private CAS conflict flow remain pending. Webuzo
+lifecycle coverage is separate from the Hestia flows recorded here. Neither
+source review nor the two initial qualification cases alone establish those
+results. No release or production deployment is claimed.
+
+One subsequent lifecycle case used the same patched DSO and matching witness,
+through the retained isolated Hestia Fixture and existing owners. With the
+option absent from state, actual native capabilities reported OFF and the
+functional ESI request continued serially. Normal ON/OFF and a failed native
+apply with rollback preserved the expected active generation and state. Both
+actual optional DSO files were then moved out of their expected private and
+readable locations while the current pointer remained present. The existing
+prestart owner removed the import and a normal-jail restart served serial ESI.
+After exact binary restoration, an intact old witness at the current expected
+location was rejected: the module remained available but unverified and serial.
+Restoring the original current witness restored the qualified ON state. The
+cookie module, pointer and optional DSO bytes were checked unchanged at the end.
+
+The first attempt at that lifecycle case stopped on a missing fixture hash
+helper after three completed stages. Its failure and observations were retained.
+Correcting only that fixture binding allowed the same failed case to pass;
+neither the binary nor the completed qualification cases were rebuilt or rerun.
+The completed case retained 24 before/held/after process observations around its
+eight existing functional requests. These include actual manager/worker
+`VmRSS`, `VmHWM`, threads, PID/start-time identities and CPU user/system ticks.
+CPU deltas use only matching identities; restart counters are not subtracted
+across different processes. Warm VCL/cache history affects RSS, and HWM is since
+process birth, so these are functional observations, not an isolated module
+memory-cost or peak-savings benchmark. Artifacts were exported, owned process
+references reached zero and only the owned fixture paths were removed.
+
+Clean removal of the optional pESI module remains separate work in its existing
+storage owner. That operation must preserve the base adapter, cookie module and
+working serial ESI. Removing the whole addon or stopping global web/cache
+services is outside this optional-module removal scope; deleting lab directories
+does not prove an optional-module uninstall.
 
 Two preceding fixture attempts are retained separately: a nested body without
 the required leading XML character, cancelled explicitly with owned cleanup;
@@ -156,7 +190,7 @@ limited threads and no workspace overflow. Worker process thread counts were
 218/219. These snapshots are neither peak measurements nor evidence of memory
 or worker savings, especially since parallel delivery failed.
 
-Webuzo needs its actual platform-specific execution. A separately built binary
+Webuzo lifecycle evidence remains platform-specific. A separately built binary
 must not inherit these exact binary receipts blindly. Deterministic packaging of
 the retained artifacts is complete; see [private packaging](PARALLEL-ESI-PACKAGING.md).
 The lab builder records real tool/environment inputs, but cross-host compiler
