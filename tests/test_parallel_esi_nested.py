@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import socket
 import subprocess
@@ -31,12 +32,18 @@ sys.path[:0] = [str(SOURCE/'shared'), str(SOURCE/'src')]
 @unittest.skipUnless(os.environ.get('SCP_NESTED_OWNED_ROOT'), 'Explicit owned native fixture required')
 class NestedComposition(unittest.TestCase):
     def test_nested_gzip_onerror_and_resources(self):
+        self.composition(False)
+
+    def test_feature_on_all_continue_suppresses_error_bodies(self):
+        self.composition(True)
+
+    def composition(self, feature_on):
         import parallel_esi_state
         import routing
         import service
         from files import write, write_json
         from vcl import render
-        root = Path(os.environ['SCP_NESTED_OWNED_ROOT'])
+        root = Path(os.environ['SCP_NESTED_OWNED_ROOT_ON' if feature_on else 'SCP_NESTED_OWNED_ROOT'])
         self.assertEqual(root.parent, Path('/var/lib'))
         self.assertTrue(root.name.startswith('hestia-pesi-nested-'))
         self.assertEqual((root/'.owned-nested').read_text(), root.name)
@@ -48,7 +55,9 @@ class NestedComposition(unittest.TestCase):
         leaf, sibling, release = threading.Event(), threading.Event(), threading.Event()
         mode = 'serial'
         failure = 'SYNTHETIC-HTTP503-COMPONENT'
-        expected = '<html>BEGIN[<span>A{LEAF}'+failure+'A-END</span>][B]END'+failure+'TAIL'+'x'*8192+'</html>'
+        component = '' if feature_on else failure
+        continuation = ' onerror="continue"' if feature_on else ''
+        expected = '<html>BEGIN[<span>A{LEAF}'+component+'A-END</span>][B]END'+component+'TAIL'+'x'*8192+'</html>'
 
         def event(*row):
             with lock:
@@ -69,11 +78,11 @@ class NestedComposition(unittest.TestCase):
                     prefix = '/'+selected+'/'
                     status = 200
                     if path == 'parent':
-                        body = '<html>BEGIN[<esi:include src="'+prefix+'branch-a"/>]['+\
-                            '<esi:include src="'+prefix+'branch-b"/>]END'+\
+                        body = '<html>BEGIN[<esi:include src="'+prefix+'branch-a"'+continuation+'/>]['+\
+                            '<esi:include src="'+prefix+'branch-b"'+continuation+'/>]END'+\
                             '<esi:include src="'+prefix+'fail-tail" onerror="continue"/>TAIL'+'x'*8192+'</html>'
                     elif path == 'branch-a':
-                        body = '<span>A{<esi:include src="'+prefix+'good-leaf"/>}'+\
+                        body = '<span>A{<esi:include src="'+prefix+'good-leaf"'+continuation+'/>}'+\
                             '<esi:include src="'+prefix+'fail-leaf" onerror="continue"/>A-END</span>'
                     elif path == 'good-leaf':
                         leaf.set(); release.wait(); body = 'LEAF'
@@ -130,7 +139,8 @@ class NestedComposition(unittest.TestCase):
         state = {'schema': 1, 'kind': 'varnish', 'retired': [], 'owners': {'fixture': {
             'enabled': True, 'suspended': False, 'package': 'default', 'sites': {'example.test': site}}}}
         result = {'passed': False, 'scope': 'native composition, not WordPress acceptance',
-                  'nativeFeature': 'unchanged +http2,+esi_ignore_other_elements; esi_include_onerror OFF',
+                  'nativeFeature': 'explicit isolated esi_include_onerror ON' if feature_on else
+                      'unchanged +http2,+esi_ignore_other_elements; esi_include_onerror OFF',
                   'events': events, 'resources': snapshots, 'observations': [], 'requests': requests}
 
         def resources(label):
@@ -178,7 +188,7 @@ class NestedComposition(unittest.TestCase):
             process = subprocess.Popen(['varnishd', '-F', '-n', str(root/'instance'), '-f', str(config/'active.vcl'),
                 '-a', '127.0.0.1:'+str(cfg['listen_port']), '-T', '127.0.0.1:'+str(cfg['admin_port']),
                 '-S', str(config/'admin.secret'), '-s', 'malloc,64m',
-                '-p', 'feature=+http2,+esi_ignore_other_elements'],
+                '-p', 'feature=+http2,+esi_ignore_other_elements'+(',+esi_include_onerror' if feature_on else '')],
                 stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
             log.close()
             while True:
@@ -186,6 +196,11 @@ class NestedComposition(unittest.TestCase):
                 try:
                     with socket.create_connection(('127.0.0.1', cfg['listen_port'])): break
                 except ConnectionRefusedError: time.sleep(.05)
+            flags = service.admin(cfg, 'param.show', 'feature').stdout.decode()
+            active_flags = re.search(r'(?m)^\s*Value is:\s*([^\r\n]+)', flags)
+            self.assertIsNotNone(active_flags)
+            result['actualFeatureValue'] = active_flags[1]
+            self.assertEqual('+esi_include_onerror' in active_flags[1], feature_on)
             for mode in ('serial', 'parallel'):
                 if mode == 'parallel':
                     previous = copy.deepcopy(state); site['parallel_esi'] = True
