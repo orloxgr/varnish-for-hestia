@@ -47,7 +47,7 @@ struct public_declaration {
     unsigned inline_selection;
     unsigned guest_public_esi;
     unsigned public_seed;
-    uint64_t public_fill_revision;
+    uint64_t public_fill_revision, identity;
     struct public_fill_receipt *public_fills; /* authority metadata only, no bytes */
     unsigned backend_features;
     unsigned parent_enabled; /* metadata/fragment authority may remain active */
@@ -234,6 +234,10 @@ VCL_BOOL vmod_selection_register(VRT_CTX, VCL_STRING site, VCL_STRING host,
         if (!next->site || !next->host || !next->scope || !next->wordpress_policy || !next->names || !next->guest_policy) { public_declaration_free(next); return 0; }
     }
     pthread_mutex_lock(&lock);
+    if (next) {
+        if (serial == UINT64_MAX) { pthread_mutex_unlock(&lock); public_declaration_free(next); return 0; }
+        next->identity = ++serial;
+    }
     p = &public_declarations;
     while (*p && (strcmp((*p)->site,site) || strcmp((*p)->host,host) || strcmp((*p)->scope,scope))) p = &(*p)->next;
     if (*p) {
@@ -244,7 +248,9 @@ VCL_BOOL vmod_selection_register(VRT_CTX, VCL_STRING site, VCL_STRING host,
             !strcmp(old->names,next->names) && !strcmp(old->guest_policy,next->guest_policy) &&
             old->public_source == next->public_source && old->public_projection == next->public_projection &&
             old->inline_selection == next->inline_selection && old->guest_public_esi == next->guest_public_esi &&
-            old->public_seed == next->public_seed) {
+            old->public_seed == next->public_seed && old->backend_features == next->backend_features &&
+            old->parent_enabled == next->parent_enabled) {
+            next->identity = old->identity;
             next->public_fill_revision = old->public_fill_revision;
             next->public_fills = old->public_fills; old->public_fills = NULL;
             memcpy(next->guest_inputs,old->guest_inputs,sizeof(old->guest_inputs));

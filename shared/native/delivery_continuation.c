@@ -160,8 +160,8 @@ struct public_seed_context {
     enum public_seed_phase phase;
     enum delivery_phase return_phase;
     unsigned expected_restart, return_restart, hot, parsed, committed;
-    uint64_t revision;
-    char incarnation[65], scope_revision[65], receipt[65], parent_manifest[65];
+    uint64_t revision, declaration_identity;
+    char registry_epoch[65], incarnation[65], scope_revision[65], receipt[65], parent_manifest[65];
     char *scope, *ticket, *operation, *expected_url, *missing;
     struct delivery_fragment_batch *plan;
     struct delivery_fragment_request *probe;
@@ -1480,8 +1480,7 @@ VCL_INT vmod_delivery_deliver(VRT_CTX, struct vmod_priv *priv, VCL_STRING target
         return 1;
     }
     if (d->phase == D_RAW_PASS) {
-        if (d->failed || !delivery_restore(ctx,d) || !delivery_original_owner(ctx,d) ||
-            (d->source_projected && !delivery_append_cookies(ctx,d))) {
+        if (d->failed || !delivery_restore(ctx,d) || !delivery_original_owner(ctx,d)) {
             d->phase = D_FAILED; return -1;
         }
         if (d->public_seed) {
@@ -1489,6 +1488,7 @@ VCL_INT vmod_delivery_deliver(VRT_CTX, struct vmod_priv *priv, VCL_STRING target
             pthread_mutex_lock(&lock); current = public_seed_current(d); pthread_mutex_unlock(&lock);
             if (!current) return public_seed_restart_current(ctx,d);
         }
+        if (d->source_projected && !delivery_append_cookies(ctx,d)) { d->phase = D_FAILED; return -1; }
         d->phase = D_RAW_DELIVERED;
         return 0; /* Native streaming delivery, never a synthetic full-body copy. */
     }
@@ -1582,8 +1582,7 @@ VCL_INT vmod_delivery_deliver(VRT_CTX, struct vmod_priv *priv, VCL_STRING target
             !http_GetHdr(ctx->http_req,H_Host,&host) || strcmp(host,d->host) ||
             strcmp(d->url,ctx->http_req->hd[HTTP_HDR_URL].b) || strcmp("GET",ctx->http_req->hd[HTTP_HDR_METHOD].b) ||
             ctx->req->restarts != (d->recovery_restart ? d->recovery_restart :
-                d->public_seed && d->public_seed->return_restart ? d->public_seed->return_restart : d->restart+1) ||
-            (!d->warm_pair && !delivery_append_cookies(ctx,d))) {
+                d->public_seed && d->public_seed->return_restart ? d->public_seed->return_restart : d->restart+1)) {
             d->phase = D_FAILED; return -1;
         }
         if (d->warm_pair) {
@@ -1596,6 +1595,7 @@ VCL_INT vmod_delivery_deliver(VRT_CTX, struct vmod_priv *priv, VCL_STRING target
             return 1; /* Same snapshot backend, now the ordinary ESI parent. */
         }
         if (d->public_seed && d->public_seed->parsed && !public_seed_commit(d)) return public_seed_restart_current(ctx,d);
+        if (!delivery_append_cookies(ctx,d)) { d->phase = D_FAILED; return -1; }
         d->phase = D_DELIVERED;
         return 0; /* Complete guest bytes: no provider cookies or private batch. */
     }
