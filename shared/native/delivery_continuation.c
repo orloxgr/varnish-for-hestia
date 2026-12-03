@@ -1273,7 +1273,7 @@ VCL_BOOL vmod_delivery_capture(VRT_CTX, struct vmod_priv *priv) {
     if (declined) valid = 1;
     else if (d->selection_entry && !d->fragment_batch) {
         http_GetHdr(ctx->http_beresp,h_selection_version,&selection_version);
-        int declared = d->inline_reply || d->personal_reply || d->personal_requested || http_CountHdr(ctx->http_beresp,h_guest_version) || http_GetHdr(ctx->http_beresp,h_selection_version,&selection_version) ||
+        int declared = d->inline_reply || d->personal_reply || http_CountHdr(ctx->http_beresp,h_guest_version) || http_GetHdr(ctx->http_beresp,h_selection_version,&selection_version) ||
             (content_type && !strncasecmp(content_type,selection_content_type,sizeof(selection_content_type)-1));
         valid = declared ? selection_version && !strcmp(selection_version,"1") &&
             http_CountHdr(ctx->http_beresp,h_selection_version) == 1 &&
