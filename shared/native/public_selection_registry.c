@@ -475,6 +475,30 @@ static int guest_fill_inputs_equal(const struct delivery_reuse_recipe *recipe, c
     return valid;
 }
 
+/* An absent incoming identity is not anonymous proof when the actual owner
+ * just issued that identity. Use the same recipe/normalizer for chronological
+ * issuer work; unrelated metric fields stay eligible without dropping them. */
+static int guest_issuer_inputs_equal(const struct continuation *d, const struct delivery_reuse_recipe *recipe) {
+    const struct fields *field;
+    int equal = 1;
+    pthread_mutex_lock(&lock);
+    for (field = d->association.owner->fields; equal && field; field = field->next) {
+        const char *start, *end;
+        char *pair;
+        size_t length;
+        if (!delivery_header_name(field->line,"Set-Cookie")) { equal = 0; break; }
+        start = strchr(field->line,':');
+        if (!start) { equal = 0; break; }
+        ++start; while (*start == ' ' || *start == '\t') ++start;
+        end = strchr(start,';'); if (!end) end = start+strlen(start);
+        length = (size_t)(end-start);
+        if (!length || !memchr(start,'=',length) || !(pair = malloc(length+1))) { equal = 0; break; }
+        memcpy(pair,start,length); pair[length] = 0;
+        equal = guest_fill_inputs_equal(recipe,pair); free(pair);
+    }
+    pthread_mutex_unlock(&lock); return equal;
+}
+
 /* Attach evidence to the authenticated complete publication owner. A cache
  * MISS can never create this from a Shared visitor's request or strip cookies. */
 static void guest_inputs_remember(VRT_CTX, struct continuation *d, struct delivery_public_selection *s) {
@@ -760,7 +784,8 @@ static int personal_selection_parse(VRT_CTX, struct continuation *d) {
     if (ok && guest && d->guest_requested && d->selection->parent->fresh_remaining &&
         guest->parent->fresh_remaining &&
         guest_fill_inputs_equal(guest->guest_inputs,d->cookie) &&
-        guest_fill_inputs_equal(guest->guest_inputs,delivery_personal_cookie(d))) {
+        guest_fill_inputs_equal(guest->guest_inputs,delivery_personal_cookie(d)) &&
+        guest_issuer_inputs_equal(d,guest->guest_inputs)) {
         if (guest->parent->fresh_remaining > d->selection->parent->fresh_remaining)
             guest->parent->fresh_remaining = d->selection->parent->fresh_remaining;
         delivery_selection_free(d->selection); d->selection = guest; guest = NULL;
