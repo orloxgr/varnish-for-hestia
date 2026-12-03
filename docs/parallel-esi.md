@@ -27,6 +27,8 @@ Do you want to install parallel ESI module? [y/N]:
 Choose **Yes** to handle optional dependencies, version detection, build and
 qualification in the same installer. Choose **No** or press Enter for the ordinary
 installation. No manual module command is needed after choosing Yes.
+No skips preparation; it does not remove an existing module or disable a saved
+per-site choice.
 
 ```sh
 sudo git -C /usr/local/src/varnish-for-hestia pull --ff-only

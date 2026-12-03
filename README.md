@@ -51,8 +51,8 @@ storage, and PHP, databases and other services need their own RAM.
 
 At the start, the installer asks **Do you want to install parallel ESI module?**
 Choose Yes to let it detect the installed engine/SDK, install missing build tools
-and build/qualify the compatible optional module. No continues ordinary serial
-delivery. Parallel ESI remains a separate per-site choice, OFF by default.
+and build/qualify the compatible optional module. No skips optional module
+preparation. Parallel ESI remains a separate per-site choice, OFF by default.
 
 Open **Hestia → Plugins → Varnish**. The initial default profile is Basic. Choose
 the profile for each website and save. Existing accounts and sites are discovered
