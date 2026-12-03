@@ -121,7 +121,7 @@ def late_commit_observation(source):
     # Actual native public invalidation at the final guest commit. This changes
     # no restart/owner/result and adds no backend response or product bypass.
     needle='        set req.http.X-SCP-Delivery-State = cookie_handoff.delivery_deliver('
-    hook='''
+    hook=r'''
         if (req.url == "/combined-late-commit" && req.esi_level == 0 &&
             cookie_handoff.guest_result() && !req.http.X-Test-Late-Revoked) {
             set req.http.X-Test-Late-Revoked = "1";
