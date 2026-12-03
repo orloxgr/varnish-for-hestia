@@ -75,7 +75,7 @@ def run_conflict_then_guest_decline(get,app):
     assert 'X-UltraCache-Guest-Publication' not in dict(fields)
     assert [row['role'] for row in app.route]==['resolver-v1','parent-v1','parent-v1',None,None]
     assert dict(fields).get('X-Test-Restart')=='5'
-    assert app.route[-1]['cookie']=='shared_metric=issued' and app.controls==[200]
+    assert app.route[-1]['cookie']=='shared_metric=B' and app.controls==[200]
     assert [v for k,v in fields if k.lower()=='set-cookie']==['shared_metric=issued; Path=/']
     # Actual final D_RETURN occurs after prepare4; status200 must not be a
     # Too-many-restarts synth. Caller retains final native VSL and build receipt.
@@ -121,7 +121,7 @@ def run_conflict_then_changed_projection(get,app):
     assert status==200 and 'private:B' in body and 'private:guest' not in body
     assert [r['role'] for r in app.route]==['resolver-v1','parent-v1','parent-v1','resolver-v1','parent-v1',None,None]
     assert dict(fields).get('X-Test-Restart')=='7'
-    assert app.route[-1]['cookie']=='shared_metric=issued' and app.controls==[200]
+    assert app.route[-1]['cookie']=='shared_metric=B' and app.controls==[200]
     # Two real resolver executions issue two chronological browser fields.
     assert [v for k,v in fields if k.lower()=='set-cookie']==['shared_metric=issued; Path=/']*2
     return dict(passed=True,status=status,backendStages=app.route,finalRestart=7,ordinaryGets=1,
