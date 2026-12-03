@@ -612,6 +612,8 @@ VCL_INT vmod_selection_begin(VRT_CTX, struct vmod_priv *priv,
     char *names = NULL, *wordpress_policy = NULL, *scope = NULL, *actions;
     int has_variant, found, guest, paired, source_available = 0, projection_available = 0, inline_available = 0, personal_available = 0, before_lookup;
     struct guest_request *g = guest_context(ctx);
+    int fallback = !reselect && cold && vmod_guest_fallback_ready(ctx);
+    int restore_guest = 0;
     unsigned i;
     if ((reselect ? (!d || d->phase != D_RESELECT_READY || !d->reselect_attempted || d->failed ||
             d->selection_entry || ctx->req->restarts != d->restart+2) :
@@ -630,6 +632,19 @@ VCL_INT vmod_selection_begin(VRT_CTX, struct vmod_priv *priv,
         projection_available = declaration->public_projection;
         inline_available = declaration->inline_selection;
         personal_available = declaration->personal_selection;
+        /* The ordinary-parent probe kept the guest key disabled through its
+         * real lookup and this entry guard. Only its genuine cold MISS may
+         * request optional guest compilation again, under the same current
+         * declaration. This requests work; the actual recipe/issuer proofs
+         * still decide whether the result can become a complete guest. */
+        restore_guest = fallback && source_available && projection_available && g &&
+            !g->warm_requested && g->projected_fill && g->key && g->native_policy &&
+            !strcmp(g->native_policy,policy) && g->wordpress_policy &&
+            !strcmp(g->wordpress_policy,declaration->wordpress_policy) &&
+            g->scope && !strcmp(g->scope,declaration->scope) &&
+            g->policy && !strcmp(g->policy,declaration->guest_policy) &&
+            g->epoch && !strcmp(g->epoch,public_registry_epoch) &&
+            g->public_esi == declaration->guest_public_esi;
     }
     pthread_mutex_unlock(&lock);
     if (!found) return reselect ? -1 : 0;
@@ -640,7 +655,7 @@ VCL_INT vmod_selection_begin(VRT_CTX, struct vmod_priv *priv,
         !public_projection_lookup_variant(ctx,rules,g)) {
         free(actions); free(wordpress_policy); free(scope); return -1;
     }
-    guest = !reselect && g && (g->eligible || g->projected_fill) && !g->disabled && g->key &&
+    guest = !reselect && g && (g->eligible || g->projected_fill) && (!g->disabled || restore_guest) && g->key &&
         !strcmp(g->wordpress_policy,wordpress_policy) && !strcmp(g->scope,scope);
     paired = !reselect && cold && source_available && projection_available && g && g->warm_valid && g->warm_public &&
         vmod_fragment_caching(ctx,site,host,ctx->http_req->hd[HTTP_HDR_URL].b);
@@ -654,6 +669,7 @@ VCL_INT vmod_selection_begin(VRT_CTX, struct vmod_priv *priv,
     if (!reselect) d = calloc(1,sizeof(*d));
     if (!d) { free(actions); free(wordpress_policy); free(scope); return -1; }
     priv->priv = d; priv->methods = &delivery_methods;
+    if (restore_guest) g->disabled = 0;
     if (reselect) {
         close_owner(&d->association);
         free(d->target); d->target = NULL;
@@ -742,7 +758,7 @@ VCL_INT vmod_selection_begin(VRT_CTX, struct vmod_priv *priv,
     snprintf(d->request_id,sizeof(d->request_id),"%" PRIu64,entry->key);
     if (!public_seed_capture(ctx,d)) return -1;
     d->restart = ctx->req->restarts; d->phase = D_PREPARE;
-    if (g && g->disabled) g->fallback_restart = 0;
+    if (g && (g->disabled || fallback)) g->fallback_restart = 0;
     http_ForceHeader(ctx->http_req,h_key,d->request_id);
     http_Unset(ctx->http_req,H_Accept_Encoding);
     /* This is the actual application route, which may be a ranged download.
