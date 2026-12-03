@@ -125,7 +125,7 @@ def late_commit_observation(source):
         if (req.url == "/combined-late-commit" && req.esi_level == 0 &&
             cookie_handoff.guest_result() && !req.http.X-Test-Late-Revoked) {
             set req.http.X-Test-Late-Revoked = "1";
-            if (!std.ban("obj.http.X-Cache-Object-Host == \"example.test\" && obj.http.X-Cache-Object-URL ~ \".*\"")) {
+            if (!std.ban({"obj.http.X-Cache-Object-Host == "example.test" && obj.http.X-Cache-Object-URL ~ ".*""})) {
                 return (synth(503,"Test actual public ban failed"));
             }
             cookie_handoff.public_seed_revoke(req.http.X-SCP-Site,req.http.host);
