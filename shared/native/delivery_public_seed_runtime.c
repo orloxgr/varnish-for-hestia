@@ -212,6 +212,9 @@ static int public_seed_restart_current(VRT_CTX, struct continuation *d) {
     d->reuse_discovery_revision[0] = 0;
     d->reuse_negotiated = d->reuse_final_restart = d->reuse_done = d->reuse_failed = d->reuse_fetched = d->reuse_fast = 0;
     d->source_url = strdup(d->url);
+    /* Hot guest-composition owners enter after lookup and have no cold
+     * lookup_variant yet. Construct only that missing ORIGINAL namespace. */
+    if (!d->lookup_variant) d->lookup_variant = delivery_selection_projection(d->cookie,d->selection_rules);
     if (!d->source_url || !d->lookup_variant) return -1;
     d->selection_entry = d->cold_entry = d->projected_lookup = d->source_projected = 1;
     d->guest_requested = guest_requested; g->disabled = guest_disabled;
