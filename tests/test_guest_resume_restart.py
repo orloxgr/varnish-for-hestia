@@ -97,6 +97,12 @@ class ConflictThenChangedProjection(ConflictThenDecline):
             value=json.loads(raw)
             row=value.get('resolvedPublic') or value.get('selectedPublic',{}).get('resolvedPublic')
             if row:row['locale']='fr_FR'
+            if role=='parent-v1' and self.parents==2:
+                # A changed pure-source tuple uses its existing explicit
+                # resolved outcome, never a captured body with mismatched input.
+                value={k:v for k,v in value.items() if k!='selectedPublic'}
+                value['resolvedPublic']=row
+                fields=[(k,'resolved' if k=='X-UltraCache-Delivery-Public-Source-Outcome' else v) for k,v in fields]
             raw=json.dumps(value)
         return raw,fields
 
