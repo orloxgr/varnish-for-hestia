@@ -9,6 +9,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -28,6 +29,41 @@ import service
 
 INSTALL = Path('/opt/varnish-for-hestia')
 CACHE = Path('/var/cache/varnish-for-hestia')
+
+
+def requested_choice(explicit=None, *, json_output=False, input_stream=None, output_stream=None):
+    """Ask before the operation lock/mutations; scripts use explicit flags."""
+    if explicit is not None:
+        if type(explicit) is not bool: raise ValueError('Expected a parallel ESI yes/no choice')
+        return explicit
+    stream = sys.stdin if input_stream is None else input_stream
+    output = sys.stderr if output_stream is None else output_stream
+    if json_output or not stream.isatty(): return False
+    while True:
+        output.write('Do you want to install parallel ESI module? [y/N]: '); output.flush()
+        answer = stream.readline().strip().lower()
+        if answer in ('', 'n', 'no'): return False
+        if answer in ('y', 'yes'): return True
+        output.write('Please answer yes or no.\n')
+
+
+def install_dependencies(run, engine_version):
+    """Install missing tools through APT, preserving the actual native engine."""
+    names = ('build-essential', 'autoconf', 'automake', 'libtool', 'pkg-config', 'python3-docutils')
+    missing = []
+    for name in names:
+        status = subprocess.run(['dpkg-query', '-W', '-f=${db:Status-Status}', name],
+                                capture_output=True, text=True)
+        if status.returncode or status.stdout.strip() != 'installed': missing.append(name)
+    if not missing: return
+    env = dict(os.environ, DEBIAN_FRONTEND='noninteractive', NEEDRESTART_MODE='l')
+    packages = ('varnish='+engine_version, *missing)
+    progress.stage('Installing missing parallel ESI build dependencies')
+    preview = run('apt-get', '-s', '--no-remove', 'install', *packages, env=env).stdout.decode()
+    if any(line.startswith('Remv ') or re.match(r'Inst varnish(?:-dev)?(?::[^ ]+)? ', line)
+           for line in preview.splitlines()):
+        raise ValueError('Optional build dependencies would replace the native engine or SDK')
+    run('apt-get', 'install', '-y', '--no-remove', *packages, env=env)
 
 
 def owned_directory(path, mode=0o700):
@@ -143,7 +179,7 @@ def qualify(source, module, cookie, fixture, output):
         sys.path.remove(str(tests))
 
 
-def configuration_fingerprint(source, module, cookie, fixture):
+def configuration_semantics(fixture):
     rules = profile_settings.choices(fixture)['rules']['ultracache']
     site = next(iter(fixture['owners']['fixture']['sites'].values()))
     central = {'profile_rules': {'ultracache': {
@@ -151,13 +187,17 @@ def configuration_fingerprint(source, module, cookie, fixture):
         'backend_vcl': validate(rules['custom_backend_response'], 'backend_response')}}}
     selected = dict(site, recv_vcl=validate(site['custom_recv'], 'recv'),
                     backend_vcl=validate(site['custom_backend_response'], 'backend_response'))
-    semantics = projection.semantics(central, selected, transport=parallel_esi_state.TRANSPORT)
+    return projection.semantics(central, selected, transport=parallel_esi_state.TRANSPORT)
+
+
+def configuration_fingerprint(source, module, cookie, fixture):
+    semantics = configuration_semantics(fixture)
     policy = projection.policy_source(projection.code_manifest(source, parallel_esi_state.ADAPTER_SOURCES))
     return parallel_esi.fingerprint(module, parallel_esi.digest(cookie.read_bytes()), policy, semantics)
 
 
-def prepare(source, domain=None):
-    """Caller holds the normal addon operation lock; optional switches stay OFF."""
+def prepare(source, domain=None, *, from_installer=False):
+    """Caller holds the normal lock; saved switches are never changed here."""
     from maintenance import root_only
     root_only()
     source = Path(source).resolve(strict=True)
@@ -173,7 +213,7 @@ def prepare(source, domain=None):
     desired = json.loads((service.STORE/'desired.json').read_text())
     if config.get('installed') is not True or desired != state:
         raise ValueError('Complete the ordinary addon installation/reconciliation first')
-    if any(site.get('parallel_esi') for owner in state['owners'].values() for site in owner['sites'].values()):
+    if not from_installer and any(site.get('parallel_esi') for owner in state['owners'].values() for site in owner['sites'].values()):
         raise ValueError('Switch parallel ESI off for all websites before preparing an optional build')
     installed = INSTALL.resolve(strict=True)
     if projection.code_manifest(source, parallel_esi_state.ADAPTER_SOURCES) != projection.code_manifest(installed, parallel_esi_state.ADAPTER_SOURCES):
@@ -184,31 +224,74 @@ def prepare(source, domain=None):
     receipt = folder/'cookie_handoff.build.json'; trusted(receipt)
     if json.loads(receipt.read_text()).get('library') != parallel_esi.digest(cookie.read_bytes()):
         raise ValueError('Run the ordinary installer to repair the native cookie module')
-    closure = dependencies()
-    cache = owned_directory(owned_directory(CACHE)/'parallel-esi')
-    sources(cache)
-    progress.stage('Building the optional module against the installed Varnish SDK')
-    # No global installation of upstream pESI and no core configure/build/patch.
-    built = parallel_esi.build(cache, service.STORE, trusted=trusted,
-        build_env={'PARALLEL_ESI_DEPENDENCY_CLOSURE': closure, 'CFLAGS': '-O2 -g0'})
-    module = dict(installed=True, available=True, module=built['module'],
-        buildIdentity=built['buildIdentity'], moduleSha256=built['receipt']['moduleSha256'],
-        runtime=runtime, _root=service.STORE/'parallel-esi')
+    module = parallel_esi.inspect(service.STORE, trusted=trusted, runtime=runtime)
+    reused_build = module['available']
+    if not reused_build:
+        closure = dependencies()
+        cache = owned_directory(owned_directory(CACHE)/'parallel-esi')
+        sources(cache)
+        progress.stage('Building the optional module against the installed Varnish SDK')
+        # No global installation of upstream pESI and no core configure/build/patch.
+        built = parallel_esi.build(cache, service.STORE, trusted=trusted,
+            build_env={'PARALLEL_ESI_DEPENDENCY_CLOSURE': closure, 'CFLAGS': '-O2 -g0'})
+        module = dict(installed=True, available=True, module=built['module'],
+            buildIdentity=built['buildIdentity'], moduleSha256=built['receipt']['moduleSha256'],
+            runtime=runtime, _root=service.STORE/'parallel-esi')
+    else:
+        progress.stage('Reusing the verified parallel ESI build for the installed engine/SDK')
     module = parallel_esi_storage.runtime_module(module, service.CONFIG/'parallel-esi', trusted=trusted, publish=True)
     fixture = selected_configuration(state, domain)
-    progress.stage('Qualifying public sibling assembly and separate private owners (two scenarios)')
-    with tempfile.TemporaryDirectory(prefix='.qualification-', dir=module['_root']) as output:
-        evidence = qualify(source, module, cookie, fixture, Path(output))
     # The existing compatibility owner computes the exact same fingerprint as
     # panel/apply, including custom VCL and the actual immutable native libraries.
     fingerprint = configuration_fingerprint(source, module, cookie, fixture)
-    witness = parallel_esi.qualification_record(fingerprint, evidence)
-    qualifications = owned_directory(module['_root']/'qualifications')
-    write_json(qualifications/(fingerprint+'.json'), witness)
+    try: witness = parallel_esi.witness(module, fingerprint, trusted=trusted)
+    except (OSError, ValueError, TypeError): witness = None
+    selected = next(iter(fixture['owners']['fixture']['sites'].values()))
+    reused_qualification = parallel_esi.resolve(module, fingerprint, selected, qualification=witness)['verified']
+    if not reused_qualification:
+        progress.stage('Qualifying public sibling assembly and separate private owners (two scenarios)')
+        with tempfile.TemporaryDirectory(prefix='.qualification-', dir=module['_root']) as output:
+            evidence = qualify(source, module, cookie, fixture, Path(output))
+        witness = parallel_esi.qualification_record(fingerprint, evidence)
+        qualifications = owned_directory(module['_root']/'qualifications')
+        write_json(qualifications/(fingerprint+'.json'), witness)
+    else:
+        progress.stage('Reusing current parallel ESI qualification; no repeated native scenarios')
     # Last: a failed build or failed actual scenario never selects a candidate.
-    write_json(module['_root']/'current.json', {'buildIdentity': built['buildIdentity']})
-    return dict(ok=True, operation='prepare-parallel-esi', scenarios_passed=2,
-        build_identity=built['buildIdentity'], module_sha256=module['moduleSha256'],
+    write_json(module['_root']/'current.json', {'buildIdentity': module['buildIdentity']})
+    return dict(ok=True, operation='prepare-parallel-esi', scenarios_passed=0 if reused_qualification else 2,
+        reused_build=reused_build, reused_qualification=reused_qualification,
+        build_identity=module['buildIdentity'], module_sha256=module['moduleSha256'],
         fingerprint=fingerprint, qualification=witness['identity'],
         enabled=False, running_service_changed=False,
         next_step='Enable parallel ESI for the intended UltraCache website in Hestia and Save; confirm Active, then Redetect capabilities in UltraCache')
+
+
+def install_selected(source, *, run, engine_version):
+    """Installer's existing lock/transaction owner has completed the base addon."""
+    progress.stage('Detecting a compatible parallel ESI build for the installed Varnish engine')
+    try:
+        runtime = parallel_esi.runtime_identity()
+    except (OSError, ValueError) as error:
+        progress.stage('Parallel ESI unavailable for this native engine; retaining ordinary serial ESI')
+        return dict(requested=True, status='unavailable', reason=str(error), engine_replaced=False)
+    module = parallel_esi.inspect(service.STORE, trusted=trusted, runtime=runtime)
+    if not module['available']: install_dependencies(run, engine_version)
+    state = json.loads((service.STORE/'applied.json').read_text())
+    # One two-scenario cycle per distinct actual pipeline. Domain/token/cookie/
+    # ordinary TTL changes do not generate redundant qualification cycles.
+    groups = []; seen = set()
+    domains = [None, *(name for owner in state['owners'].values()
+                      for name, site in owner['sites'].items() if site['profile'] == 'ultracache')]
+    for domain in domains:
+        fixture = selected_configuration(state, domain)
+        key = parallel_esi.identity(configuration_semantics(fixture))
+        if key in seen: continue
+        seen.add(key)
+        groups.append(prepare(source, domain, from_installer=True))
+    return dict(requested=True, status='ready', engine=runtime['sdkVersion'],
+        module_revision=parallel_esi.PESI_REVISION, engine_replaced=False,
+        build_identity=groups[0]['build_identity'], module_sha256=groups[0]['module_sha256'],
+        pipelines=len(groups), newly_qualified=sum(not row['reused_qualification'] for row in groups),
+        reused_qualifications=sum(row['reused_qualification'] for row in groups),
+        site_choices_changed=False)

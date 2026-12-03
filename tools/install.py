@@ -401,10 +401,23 @@ def install(args):
 def perform(args):
     if args.memory_mb is not None and args.memory_mb <= 0:
         raise ValueError('Choose a positive cache budget in MiB')
+    from parallel_esi_install import requested_choice, install_selected
+    parallel = requested_choice(getattr(args, 'parallel_esi', None), json_output=getattr(args, 'json', False))
     progress.stage('Waiting for the addon operation lock (another reconcile or panel operation may be active)')
     with exclusive():
         progress.stage('Operation lock acquired')
-        return install(args)
+        result = install(args)
+        if parallel:
+            try:
+                result['parallel_esi'] = install_selected(SOURCE, run=run, engine_version=native_version())
+                if result['parallel_esi']['status'] == 'ready':
+                    progress.stage('Applying optional module availability while preserving per-site parallel ESI choices')
+                    _, _, result['parallel_esi_apply'] = service.reconcile(hestia)
+            except Exception as error:
+                raise RuntimeError('The base addon installation completed, but parallel ESI preparation failed: '+str(error)) from error
+        else:
+            result['parallel_esi'] = dict(requested=False, status='not-requested')
+        return result
 
 
 if __name__ == '__main__':
@@ -414,6 +427,11 @@ if __name__ == '__main__':
     parser.add_argument('--listen-port', type=int, help='Initial loopback HTTP listener port (default 6081)')
     parser.add_argument('--admin-port', type=int, help='Initial loopback administrative port (default 6082)')
     parser.add_argument('--json', action='store_true', help='Write the final result as JSON to stdout; progress stays on stderr')
+    optional = parser.add_mutually_exclusive_group()
+    optional.add_argument('--parallel-esi', dest='parallel_esi', action='store_true', default=None,
+                          help='Install/refresh the compatible optional parallel ESI module without prompting')
+    optional.add_argument('--no-parallel-esi', dest='parallel_esi', action='store_false',
+                          help='Skip optional parallel ESI module preparation without prompting')
     args = parser.parse_args()
     raise SystemExit(progress.execute(lambda: perform(args), title=META['title'],
                                      version=META['version'], json_output=args.json))

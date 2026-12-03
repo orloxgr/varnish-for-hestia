@@ -18,7 +18,15 @@ Update UltraCache and this addon using their normal installers. On existing
 sites, bypass Varnish while coordinating an incompatible application/policy
 transition, then re-enable after both components are applied. The addon installer
 builds the native cookie module against the installed SDK and activates its VCL.
-It does not replace an adopted engine or install pESI implicitly.
+It does not replace an adopted engine. At the start it asks:
+
+```text
+Do you want to install parallel ESI module? [y/N]:
+```
+
+Choose **Yes** to handle optional dependencies, version detection, build and
+qualification in the same installer. Choose **No** or press Enter for the ordinary
+installation. No manual module command is needed after choosing Yes.
 
 ```sh
 sudo git -C /usr/local/src/varnish-for-hestia pull --ff-only
@@ -28,15 +36,30 @@ sudo systemctl is-active varnish
 
 Refresh Hestia. In UltraCache, Redetect the Varnish capabilities and use its
 ordinary Clear/Warm operation. No manual per-domain rebuild is needed.
-Leave **Enable parallel ESI** unchecked for ordinary serial delivery.
+Leave **Enable parallel ESI** unchecked for ordinary serial delivery. Installing
+the module does not check this box; existing per-site choices survive upgrades.
+
+Scripts can pass `--parallel-esi` or `--no-parallel-esi` to `tools/install.py`.
+Without an explicit flag, JSON/noninteractive runs skip optional preparation.
+An existing compatible owned module and exact current qualification are reused;
+unchanged checks are not rerun. Changed actual UltraCache custom VCL/aggressive
+pipelines receive their own two-scenario cycle automatically. The installer then
+uses normal reconciliation to publish availability and preserve existing choices.
+
+If the detected engine/SDK has no supported recipe, the installer reports the
+optional module as unavailable and continues with serial ESI. It does not choose
+an arbitrary upstream build or change the engine to force a match. If a requested
+build fails, the error explicitly says the base addon installation completed.
 
 ## Acquire and qualify the optional module
 
-The optional build currently requires the exact Varnish **9.1.0** engine/SDK
+The installer detects the actual engine and SDK. The available optional recipe
+currently matches Varnish **9.1.0** engine/SDK
 revision `ffd36e9db9a1ec2bf6637deda180a87d40a13d0f`. An unsupported engine is
 refused without replacement; serial ESI continues to work independently.
-Install matching Varnish development headers through the ordinary addon installer.
-For the optional source build, install these additional build tools if missing:
+The normal installer installs matching development headers and, after Yes,
+missing optional build dependencies. The following manual commands are retained
+for administrators who want to prepare the module separately:
 
 ```sh
 sudo apt-get install --no-remove build-essential autoconf automake libtool pkg-config python3-docutils
@@ -56,7 +79,7 @@ against the actual installed ABI. It preserves upstream BSD notices and the
 addon's GPL license. No global upstream module installation or Varnish core
 build, patch, restart, route change or application request is performed.
 
-It then runs exactly two existing scenarios with synthetic loopback origins and
+When current matching evidence is absent, it runs exactly two existing scenarios with synthetic loopback origins and
 disposable native instances under Varnish's ordinary jail: concurrent public
 siblings in serial/parallel order, and two distinct private owners with repeated
 HTTP/1 requests. These are native compatibility checks, not a site's WordPress
@@ -88,8 +111,10 @@ the setting. Application storage choices and owner/lifetime checks still apply.
 The status distinguishes installed, ABI-compatible, qualified and actually active
 configuration. A checked box alone does not establish activation. Missing or
 outdated evidence, a changed module/SDK/policy, or changed custom VCL/aggressive
-semantics produces serial fallback. After an update, turn parallel ESI off and
-run preparation again for the current inputs before re-enabling it. Different
+semantics produces serial fallback. After an update, choose Yes in the installer
+to refresh the module and current qualification while keeping your choices. With
+the standalone maintenance command, turn parallel ESI off before preparation and
+re-enable it afterward. Different
 domains, tokens and ordinary cookie/TTL choices do not require new evidence.
 
 Uncheck the setting and Save to return a website to serial ESI. To remove the
@@ -137,3 +162,21 @@ owned HTTP sockets and the native process are cancelled before executor join.
 Both checks preserve the original interruption, finish the real joins and leave
 no disposable instance or change to the installed service. There are no hidden
 request/process deadlines or thread kills.
+
+For 0.24.32, the actual installer's optional orchestration was exercised with
+isolated base-install and activation bindings. The real initial Yes prompt,
+guarded APT simulation, pinned download/build and both native scenarios passed.
+Package mutation was represented by private extraction of the real distro build
+dependencies, and activation by the actual candidate, renderer and native VCL
+compiler; no global APT installation or installed-service activation was tested
+or performed in that fixture. Both new sites kept parallel delivery OFF.
+
+A subsequent run used the actual existing build and witness, with explicit
+failures if APT, source download, build or native qualification were invoked.
+It reused the current qualification, compiled successfully and preserved one
+previously selected site alongside an unselected site. Two focused unit checks
+cover prompt/No/script behavior and engine-replacement refusal/unsupported ABI;
+the two projection checks still match the normal compatibility owner. Installed
+configuration, module bytes, native service identity and site choices were
+preserved throughout. The earlier overly narrow private dependency facade
+failure remains separately recorded; no native scenario ran in that attempt.

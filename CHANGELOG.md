@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.32 - 2026-12-03
+
+- Ask `Do you want to install parallel ESI module? [y/N]` before the installer takes its operation lock or changes the server. Yes detects the installed engine/SDK, installs missing build dependencies without replacing Varnish, and prepares the matching optional module through the existing root owner. No continues the ordinary addon installation. Explicit `--parallel-esi` and `--no-parallel-esi` flags support scripts; JSON/noninteractive runs do not prompt.
+- Reuse an owned ABI-compatible optional build and an exact current qualification instead of recompiling or repeating unchanged scenarios. Automatically qualify distinct central/site UltraCache VCL/aggressive pipelines when needed, then apply availability through normal reconciliation while preserving every per-site enable choice. New sites still default to parallel ESI OFF.
+- Report an unsupported optional engine/SDK as unavailable and continue ordinary serial delivery without changing the engine. A requested optional build failure clearly reports that the base addon installation already completed. Basic cache behavior and WordPress's negotiated delivery contract are unchanged.
+
 ## 0.24.31 - 2026-12-03
 
 - Complete negotiated actual-owner selection with the compatible UltraCache application (qualified baseline 3.13.13-dev.1493 from `orloxgr/ultracache-dev`), including optional anonymous guest admission, actual emitted-cookie relevance and content-only publication conflict recovery. A valid hot ordinary parent is looked up before compiling a guest selection; owned snapshot recovery retains precedence. Complete private HITs require no PHP calls. Basic remains without ESI.

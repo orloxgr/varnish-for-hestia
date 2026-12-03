@@ -49,6 +49,11 @@ The example allocates **1 GiB of cache storage shared by all websites**. Choose
 a budget appropriate for your server; Varnish also uses RAM outside cache
 storage, and PHP, databases and other services need their own RAM.
 
+At the start, the installer asks **Do you want to install parallel ESI module?**
+Choose Yes to let it detect the installed engine/SDK, install missing build tools
+and build/qualify the compatible optional module. No continues ordinary serial
+delivery. Parallel ESI remains a separate per-site choice, OFF by default.
+
 Open **Hestia → Plugins → Varnish**. The initial default profile is Basic. Choose
 the profile for each website and save. Existing accounts and sites are discovered
 during installation; newly added ones are picked up by automatic reconciliation.
@@ -226,6 +231,11 @@ alone does not update the running addon. Updates preserve tokens, profile
 assignments, local rules, cookie overrides and the saved memory budget. The
 installer shows progress and applies the generated VCL and managed routes;
 no manual per-domain rebuild is needed. Refresh Hestia after the update.
+
+The same initial parallel ESI question also appears on updates. Current compatible
+builds and qualifications are reused. For unattended runs, use `--parallel-esi`
+or `--no-parallel-esi`; without an explicit flag, JSON/noninteractive runs skip
+optional preparation. See [parallel ESI installation](docs/parallel-esi.md).
 
 For UltraCache sites, also follow the matching WordPress plugin's update,
 capability-redetection and cache clear/Warm instructions. Release ZIPs and any
