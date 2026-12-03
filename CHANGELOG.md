@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.33 - 2026-12-03
+
+- Negotiate original-Cookie inline selection with compatible UltraCache applications. An eligible cold Shared/Variant request renders through its actual visitor once; optional guest admission still requires matching provider and issuer inputs. A declined guest keeps that visitor's selected private result without another render or public admission. Older applications keep their existing protocol; Basic remains without ESI.
+- Seed public fragments under their ordinary cookie-free hash, including the first fill from a cookie-bearing parent. Keep fragment retention OFF independent of rendering: cold public composition reuses its existing render, and a hot pure public skeleton prepares all children in one request-local batch without retaining their bodies. Parents containing expanded private or nonce output cannot become reusable through this path.
+- Preserve the complete already-selected request-local response when storage is retired later, while retaining pre-admission source, declaration, input, scope and purge checks. Route authenticated application compression diagnostics and static invalidation canaries through their intended existing handlers.
+- Verify real WordPress public cold/warm, natural fragment expiry/refill and full purge in serial and optional parallel ESI modes, plus standalone public/private fallback, separate WooCommerce owners and nonces, CLI detection, configured soft purge and SQL capability-proof retention. Separate native checks cover retention toggles and purge races. These are isolated fixture results, not a general latency claim; no production installation is part of qualification.
+
 ## 0.24.32 - 2026-12-03
 
 - Ask `Do you want to install parallel ESI module? [y/N]` before the installer takes its operation lock or changes the server. Yes detects the installed engine/SDK, installs missing build dependencies without replacing Varnish, and prepares the matching optional module through the existing root owner. No continues the ordinary addon installation. Explicit `--parallel-esi` and `--no-parallel-esi` flags support scripts; JSON/noninteractive runs do not prompt.

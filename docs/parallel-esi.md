@@ -3,8 +3,8 @@
 Parallel ESI can fetch independent ESI children concurrently while preserving
 their order in the HTML. It is an optional UltraCache delivery mode, OFF by
 default. Basic has no ESI. Serial ESI remains the ordinary supported path.
-Use **UltraCache WordPress 3.13.13-dev.1494** from the canonical
-[ultracache-dev release](https://github.com/orloxgr/ultracache-dev/releases/tag/v3.13.13-dev.1494),
+Use **UltraCache WordPress 3.13.13-dev.1495** from the canonical
+[ultracache-dev release](https://github.com/orloxgr/ultracache-dev/releases/tag/v3.13.13-dev.1495),
 or a compatible successor. Its delivery contract retains the qualified
 3.13.13-dev.1493 baseline. Use the normal WordPress plugin ZIP.
 

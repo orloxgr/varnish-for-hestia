@@ -6,9 +6,10 @@ application bootstraps from an eligible cold selection. A subsequent fresh nativ
 guest HIT still needs no application execution.
 
 This applies to the UltraCache profile after authenticated capability
-registration, for an ordinary original request with no Cookie or Authorization
-header. It does not strip visitor cookies to make a request eligible. Basic keeps
-its existing HTTP caching behavior without ESI or an application dependency.
+registration. Version 1 accepts an ordinary original request with no Cookie or
+Authorization header. The additive version below supports eligible cookie-bearing
+requests without removing their cookies. Basic keeps its existing HTTP caching
+behavior without ESI or an application dependency.
 
 ## Negotiation and outcomes
 
@@ -46,6 +47,38 @@ lifecycle, it returns the existing `resolvedPublic` response. Native selection
 continues through the existing pure-source and personal phases. Applications that
 do not negotiate inline support retain the previous protocol. Warm and reselection
 operations keep their existing owners.
+
+## Original-Cookie inline selection
+
+A compatible application additionally registers
+`X-UltraCache-Public-Selection-Inline-Cookie-Version: 1` alongside the existing
+inline, public-source, projection and guest declarations. Only the authenticated
+accepted declaration receives
+`X-UltraCache-VCL-Public-Selection-Inline-Cookie-Version: 1`.
+
+An eligible existing Shared/Variant projected candidate can then use
+`X-UltraCache-Delivery-Inline-Selection-Version: 2`. The original Cookie header
+reaches the original application route unchanged. Authorization requests remain
+outside this shortcut. Version 1 and applications without this declaration retain
+their earlier behavior.
+
+Version 2 returns the existing actual-owner `personalSelection` envelope: a
+mandatory `selectedPublic`, with an optional guest result, or the exclusive
+`privateDocument` alternative. The optional guest must match the captured public
+projection, provider input recipe and actual issuer work. It cannot replace a
+different visitor result. If guest proof is absent or unequal, the selected owner
+result completes with zero shared freshness and no extra render. Chronological
+issuer cookies remain attached only to their original visitor.
+
+## Fragment retention OFF
+
+Turning fragment retention OFF disables stored child-body reuse. It does not
+require another application execution for bytes already rendered by the current
+owner. A positively verified pure public skeleton may retain its independent
+HTML lifetime and prepare all its children in one signed batch per visit. The
+children remain request-local and no-store. A parent containing expanded private
+or nonce output has no such permission, including after an ON-to-OFF transition.
+See the [public seed contract](../shared/PUBLIC-FRAGMENT-SEED.md).
 
 ## Qualification
 
