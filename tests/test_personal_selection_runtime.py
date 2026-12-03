@@ -14,8 +14,8 @@ from test_backend_mutation_header_budget import FEATURE_HEADERS
 
 
 class PersonalApplication(ConflictThenDecline):
-    def __init__(self, guest_equal=False):
-        super().__init__();self.guest_equal=guest_equal;self.personal=[]
+    def __init__(self, guest_equal=False, issuer_relevant=False):
+        super().__init__();self.guest_equal=guest_equal;self.issuer_relevant=issuer_relevant;self.personal=[]
 
     def __call__(self,path,headers):
         original=dict(headers);headers=dict(headers)
@@ -46,7 +46,8 @@ class PersonalApplication(ConflictThenDecline):
                 bodyBase64=base64.b64encode(body).decode(),freshRemaining=120),headers=['Content-Type: text/html'],
             cookieDelivery='none',guestInputs=dict(version=1,privateOccurrences=selected['occurrences'],recipe=recipe))
         value['personalSelection']=dict(selectedPublic=selected,guestPublic=guest)
-        return json.dumps(value),fields+[('X-UltraCache-Delivery-Personal-Version','1'),('Set-Cookie','owner=personal; Path=/')]
+        return json.dumps(value),fields+[('X-UltraCache-Delivery-Personal-Version','1'),('Set-Cookie','owner=personal; Path=/')]+(
+            [('Set-Cookie','actual_session=created-by-provider; Path=/; HttpOnly')] if self.issuer_relevant else [])
 
 
 def run_personal_conflict_decline(get,app):
@@ -75,7 +76,8 @@ def run_personal_conflict_decline(get,app):
     assert status==200 and 'private:B' in body and 'private:guest' not in body
     assert [r['role'] for r in app.route]==['resolver-v1','parent-v1','parent-v1',None]
     assert dict(fields).get('X-Test-Restart')=='4' and len(app.personal)==1
-    assert [v for k,v in fields if k.lower()=='set-cookie']==['shared_metric=issued; Path=/','owner=personal; Path=/']
+    assert [v for k,v in fields if k.lower()=='set-cookie']==['shared_metric=issued; Path=/','owner=personal; Path=/']+(
+        ['actual_session=created-by-provider; Path=/; HttpOnly'] if app.issuer_relevant else [])
     assert app.controls==[200]
     return dict(passed=True,status=status,backendStages=app.route,finalRestart=4,ordinaryGets=1,
         explicitControls=2,personalExecutions=1,scope='Real native combined owner response, guest decline, no duplicate personal render')
