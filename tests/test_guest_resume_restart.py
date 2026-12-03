@@ -104,6 +104,8 @@ int main(void) {
     embedded->magic=OCSTASH_MAGIC;embedded->l=9;embedded->n=6;
     for(unsigned i=0;i<6;++i)embedded->ocs[i]=&objects[i];
     vmod_request_storage_managed(&context);
+    delivery_request_url(&context,"/fixture");
+    assert(!strcmp(http.hd[0].b,"/fixture"));
     d=original;fail_allocation=1;
     assert(!guest_resume_personal(&context,&d));
     assert(d.selection==original.selection && d.guest_requested==1 && d.guest_reply==1);
