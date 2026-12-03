@@ -6,7 +6,7 @@ cookie policies and per-site profiles. Administrators manage all accounts;
 hosting users manage their own websites.
 
 Use **Basic** for ordinary HTTP caching without a WordPress plugin. Use
-**UltraCache** with the compatible **[UltraCache WordPress plugin](https://github.com/orloxgr/UltraCache)** to combine
+**UltraCache** with the compatible **[UltraCache WordPress plugin](https://github.com/orloxgr/ultracache-dev)** to combine
 cached public pages with each visitor's personal fragments on the server.
 
 [Latest release](https://github.com/orloxgr/varnish-for-hestia/releases/latest) ·
@@ -117,6 +117,9 @@ With the application connected, the profile provides:
   values, and the proxy does not invent tracking identifiers or grant consent.
 - **Optional async cart support:** when explicitly enabled in UltraCache, its
   existing async cart path remains available instead of server-side composition.
+- **Optional parallel ESI:** independent children can be fetched concurrently
+  using a locally built and qualified optional module. It defaults to OFF;
+  ordinary serial ESI needs no extra module. See [installation and verification](docs/parallel-esi.md).
 
 These features apply to content and providers supported by the WordPress
 integration. Enabling the profile does not automatically make every dynamic
@@ -243,6 +246,7 @@ files alone does not activate the new running policy. See
 - [Site settings and cookie-policy details](docs/site-settings.md)
 - [Administration, adoption, backup, restore and removal](docs/administration.md)
 - [Shared integration contract](shared/CONTRACT.md)
+- [Optional parallel ESI: build, qualify and enable](docs/parallel-esi.md)
 - [Development and testing](docs/testing.md)
 - [Release history](CHANGELOG.md)
 

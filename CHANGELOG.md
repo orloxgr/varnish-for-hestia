@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.31 - 2026-12-03
+
+- Complete negotiated actual-owner selection with the compatible UltraCache application (qualified baseline 3.13.13-dev.1493 from `orloxgr/ultracache-dev`), including optional anonymous guest admission, actual emitted-cookie relevance and content-only publication conflict recovery. A valid hot ordinary parent is looked up before compiling a guest selection; owned snapshot recovery retains precedence. Complete private HITs require no PHP calls. Basic remains without ESI.
+- Add optional per-site parallel ESI with serial fallback, exact engine/SDK/module/policy qualification and native serial error parity. Parallel ESI remains OFF by default; ordinary public/private HIT observations do not establish a general speed benefit.
+- Provide an explicit public root maintenance command to fetch hash-pinned upstream sources, build the optional module, run the two existing native qualification scenarios under the normal jail, and admit only current successful evidence. The command keeps saved site switches OFF and changes no running service, website route or WordPress setting. Source patches and GPL/BSD attribution are included; private lab binaries and receipts are not release assets. See [parallel ESI installation](docs/parallel-esi.md).
+- Isolated real WordPress acceptance verifies two independent WooCommerce cart owners with correct personal fragments and zero PHP work on complete hot pages. Ordinary public cold/warm comparisons show identical HTML and zero PHP on hot pages in both serial and parallel modes; no performance gain is claimed. Native contention checks separately cover revision-CAS refusal, two outstanding writers, late-finalizer rejection and unaffected owner HITs; they use synthetic producers, not concurrent WordPress SQL writes.
+
 ## 0.24.30 - 2026-12-02
 
 - Prevent client-workspace exhaustion during larger public fragment plans. Keep exact URI/query, CMS matching and browser negotiation metadata in existing managed request-owned storage, and reuse immutable site/policy header bytes selected afresh by generated VCL on each dispatch. Existing CMS decoding, tracking normalization, routing, authentication and hash/Vary decisions remain authoritative.

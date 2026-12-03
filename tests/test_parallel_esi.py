@@ -46,10 +46,13 @@ def candidate(respond, parallel, after_response=None, cancel=None, evidence=None
                 if cancel: cancel()
         def log_message(self, *args): pass
     origin = ThreadingHTTPServer(('127.0.0.1', 0), Origin)
-    thread = threading.Thread(target=origin.serve_forever, daemon=True); thread.start()
+    origin.daemon_threads = False
+    thread = threading.Thread(target=origin.serve_forever); thread.start()
     process = None
-    with tempfile.TemporaryDirectory(prefix='pesi-qualification-') as folder:
+    clients = {}; client_lock = threading.Lock()
+    with tempfile.TemporaryDirectory(prefix='pesi-qualification-', dir='/var/lib') as folder:
         root = Path(folder)
+        root.chmod(0o755)  # The ordinary native jail must read this owned policy.
         try:
             source = program('ultracache').replace('${s1_port}', str(origin.server_port))
             if parallel:
@@ -69,7 +72,7 @@ def candidate(respond, parallel, after_response=None, cancel=None, evidence=None
             with socket.socket() as reservation:
                 reservation.bind(('127.0.0.1', 0)); port = reservation.getsockname()[1]
             with (root/'daemon.log').open('w+') as log:
-                process = subprocess.Popen(['varnishd', '-F', '-j', 'none', '-n', str(root/'instance'),
+                process = subprocess.Popen(['varnishd', '-F', '-n', str(root/'instance'),
                     '-f', str(root/'policy.vcl'), '-a', '127.0.0.1:'+str(port), '-T', 'none',
                     '-s', 'malloc,16m', '-p', 'feature=+esi_ignore_other_elements'], stdout=log, stderr=log)
                 while True:
@@ -78,21 +81,56 @@ def candidate(respond, parallel, after_response=None, cancel=None, evidence=None
                     try:
                         with socket.create_connection(('127.0.0.1', port)): break
                     except ConnectionRefusedError: time.sleep(.05)
+                @contextlib.contextmanager
                 def connection():
-                    return contextlib.closing(http.client.HTTPConnection('127.0.0.1', port, timeout=None))
+                    client = http.client.HTTPConnection('127.0.0.1', port, timeout=None)
+                    with client_lock: clients[client] = None
+                    try: yield client
+                    finally:
+                        client.close()
+                        with client_lock: clients.pop(client, None)
+                # Observe the real default-jail worker rather than inferring it
+                # from a command-line flag or a successful listener connection.
+                children = (Path('/proc')/str(process.pid)/'task'/str(process.pid)/'children').read_text().split()
+                assert len(children) == 1
+                status = (Path('/proc')/children[0]/'status').read_text()
+                assert next(line for line in status.splitlines() if line.startswith('Uid:')).split()[2] != '0'
+                if evidence: evidence.add('native-jail', parallel, 'non-root-worker')
                 def get(client, path, visitor=None):
                     headers = {'Host':'example.test', 'X-Forwarded-Proto':'https'}
                     if visitor: headers['Cookie'] = '_fbp='+visitor
-                    client.request('GET', path, headers=headers)
-                    response = client.getresponse()
-                    return response.status, response.getheaders(), response.read().decode()
+                    try:
+                        client.request('GET', path, headers=headers)
+                        with client_lock: clients[client] = client.sock
+                        response = client.getresponse()
+                        return response.status, response.getheaders(), response.read().decode()
+                    except BaseException:
+                        if cancel: cancel()
+                        raise
+                def abort():
+                    # The executor must not join while its HTTP waits depend on
+                    # a later context exit. Release fixture work, close actual
+                    # owned sockets and signal our Popen before executor join.
+                    if cancel: cancel()
+                    with client_lock: sockets = list(clients.values())
+                    for sock in sockets:
+                        if sock is not None:
+                            try: sock.shutdown(socket.SHUT_RDWR)
+                            except OSError: pass
+                    if process is not None: process.terminate()
+                get.cancel = abort
                 yield connection, get
                 if errors: raise AssertionError(errors)
         finally:
             if cancel: cancel()
-            if process is not None:
-                process.terminate(); process.wait()
-            origin.shutdown(); origin.server_close(); thread.join()
+            try:
+                if process is not None:
+                    process.terminate(); process.wait()
+                    for child in locals().get('children', []):
+                        if (Path('/proc')/child).exists():
+                            raise RuntimeError('Qualification native worker remains after manager shutdown')
+            finally:
+                origin.shutdown(); origin.server_close(); thread.join()
 
 
 class Evidence:
@@ -165,7 +203,10 @@ class ParallelESIQualification(unittest.TestCase):
         escaped = private.replace('&','&amp;')
         template = '<html>[<esi:include src="'+escaped+'"/>][<esi:include src="/public-a"/>]['+\
                    '<esi:include src="'+escaped+'"/>][<esi:include src="/public-b"/>]</html>'
-        gates = {}; concurrent_phase = threading.Event()
+        # Fixed owner set exists before any request. Early cancellation releases
+        # future handlers too, without racing a lazy dictionary insertion.
+        gates = {visitor: threading.Event() for visitor in ('alpha', 'beta')}
+        concurrent_phase = threading.Event()
         def origin(path, headers):
             phase = headers.get('X-UltraCache-Delivery-Phase')
             with lock: calls.append((path,phase))
@@ -175,10 +216,9 @@ class ParallelESIQualification(unittest.TestCase):
                 self.assertIn(visitor,('alpha','beta'))
                 evidence.add('prepare',visitor)
                 if concurrent_phase.is_set():
-                    with lock:
-                        gate = gates.setdefault(visitor,threading.Event())
-                        gate.set()
-                        other = gates.setdefault('beta' if visitor=='alpha' else 'alpha',threading.Event())
+                    gate = gates[visitor]
+                    gate.set()
+                    other = gates['beta' if visitor=='alpha' else 'alpha']
                     other.wait()
                 body = json.dumps(dict(schemaVersion=1,requestId=headers['X-UltraCache-Delivery-Request'],
                     originalUrl=headers['X-UltraCache-Delivery-Original-URL'],renderedFragments=[
@@ -209,7 +249,12 @@ class ParallelESIQualification(unittest.TestCase):
                         check(get,client,visitor)
                         check(get,client,visitor)  # Same real HTTP/1 connection.
                 with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-                    list(pool.map(visit,('alpha','beta')))
+                    try:
+                        list(pool.map(visit,('alpha','beta')))
+                    except BaseException:
+                        for event in gates.values(): event.set()
+                        get.cancel()
+                        raise
         finally:
             for event in gates.values(): event.set()
         self.assertEqual(calls.count(('/parent',None)),1)
