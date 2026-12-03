@@ -483,7 +483,7 @@ static int guest_issuer_inputs_equal(const struct continuation *d, const struct 
     int equal = 1;
     pthread_mutex_lock(&lock);
     for (field = d->association.owner->fields; equal && field; field = field->next) {
-        const char *start, *end;
+        const char *start, *end, *equals;
         char *pair;
         size_t length;
         if (!delivery_header_name(field->line,"Set-Cookie")) { equal = 0; break; }
@@ -491,9 +491,15 @@ static int guest_issuer_inputs_equal(const struct continuation *d, const struct 
         if (!start) { equal = 0; break; }
         ++start; while (*start == ' ' || *start == '\t') ++start;
         end = strchr(start,';'); if (!end) end = start+strlen(start);
-        length = (size_t)(end-start);
-        if (!length || !memchr(start,'=',length) || !(pair = malloc(length+1))) { equal = 0; break; }
-        memcpy(pair,start,length); pair[length] = 0;
+        equals = memchr(start,'=',(size_t)(end-start));
+        if (!equals) { equal = 0; break; }
+        length = (size_t)(equals-start);
+        /* Set-Cookie name syntax differs from incoming PHP Cookie parsing.
+         * Refuse ambiguous browser-normalized names before recipe projection;
+         * only presence matters, never inspect or copy the actual value. */
+        if (!delivery_cookie_name(start,length) || length > SIZE_MAX-3 ||
+            !(pair = malloc(length+3))) { equal = 0; break; }
+        memcpy(pair,start,length); memcpy(pair+length,"=1",3);
         equal = guest_fill_inputs_equal(recipe,pair); free(pair);
     }
     pthread_mutex_unlock(&lock); return equal;
