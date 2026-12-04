@@ -22,7 +22,7 @@ VCL_BOOL vmod_parallel_esi(VRT_CTX) {
 #ifdef UC_NATIVE_PUBLIC_PROBE
     /* A read-only canonical acquisition is not an output ESI child and has
      * no pESI transport state. Never re-add its filter after source capture. */
-    if (inventory_probe_frame(ctx)) return 0;
+    if (inventory_probe_frame(ctx) || inventory_fetch_active(ctx)) return 0;
 #endif
     struct vmod_priv *priv = VRT_priv_top_get(ctx, &parallel_esi_top_token);
     return priv && priv->priv == &parallel_esi_modes[1];

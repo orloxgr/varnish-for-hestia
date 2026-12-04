@@ -17,6 +17,7 @@ struct inventory_native_pin {
     char *site, *host, *url, *scope;
     char epoch[65], receipt[65];
     uint64_t declaration_identity, revision;
+    unsigned request_local;
 };
 static void inventory_native_release(void *context, void *value) {
     struct inventory_native_pin *pin = value;
@@ -247,7 +248,7 @@ static int inventory_native_current(void *value, const struct delivery_inventory
     p = public_declaration_for_url(pin->site,pin->host,pin->url);
     current = p && !strcmp(p->scope,pin->scope) && inventory_native_authority(pin,p);
     pthread_mutex_unlock(&lock);
-    return current && inventory_native_selected(ctx,pin);
+    return current && (pin->request_local || inventory_native_selected(ctx,pin));
 }
 static inline int delivery_inventory_native_begin(VRT_CTX, struct continuation *d,
     const char *entry_mode, const char *javascript_policy) {

@@ -22,6 +22,7 @@ struct delivery_inventory_source {
     char *encoding;
     char *selected_host, *selected_url; /* actual post-receive selection, not include identity */
     double deadline;
+    unsigned request_local; /* live TOP source only; never a retained reuse grant */
     struct delivery_inventory_extent *extents;
     size_t extent_count;
     uint64_t gzip_start, gzip_last, gzip_stop; /* actual native OA_GZIPBITS */

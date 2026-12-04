@@ -84,15 +84,54 @@ the actual per-descriptor occurrence counts and revalidates every source and
 boundary. Unknown placements remain unresolved, rather than receiving public
 or private permission from a URL pattern.
 
-## Remaining cold and application lifecycle
+## Internal once-only cold acquisition
 
-The dispatcher and manifest helpers have no production caller. They do not
+`delivery_public_fetch.c` is a separate dormant operation for an actual selected
+include. It uses the same TOP, real receive/hash/miss/pass/fetch and native
+busy-object disembark/reembark lifecycle. It does not change read-only probe
+misses into fetches. Admission to a new acquisition checks the authenticated
+selected manifest, exact host and longest current application scope, and refuses
+declared private boundaries. That authorizes the ordinary include request only;
+it does not classify the response body as public.
+
+The child transport snapshots its final response status and individual header
+fields after VCL delivery handling, including occurrence-specific issuer fields.
+It copies actual selected storage and native ESI metadata after fetch completion.
+Each occurrence owns an immutable local result, including uncacheable/no-store
+and empty responses. Repeated URLs are not collapsed. Once an occurrence was
+attempted, another call returns the same result rather than another producer
+invocation, even if public attachment failed. Failed or partial results are not
+permission to retry the renderer.
+
+Public attachment additionally requires the actual final native object's
+existing approved public-fragment marker, absence of private/personal markers,
+the exact selected object/restart binding and current declaration/manifest
+authority. A later restart or synthetic response cannot inherit eligibility
+from an earlier public response. Synthetic native objects need not contain
+packed origin headers and are not treated as public publications. Unclassified
+or private bytes stay solely in the same response's local result. Refused vector
+attachment does not consume that original byte copy.
+
+Acquired public source units have explicit request-local residency. Their
+generation includes actual native VXID and a TOP/occurrence association; their
+representation includes real digest/Vary and packed-header evidence. They retain
+the original selected-root evidence deadline, not a positive or extended child
+cache TTL. Their authority is rechecked against current scope/registry state;
+the selected root and retained sources still require native-current lookup.
+Returning an existing result is not a fresh readback/reuse grant. Whole-tree
+context validation is required again before any future application readback.
+The ordinary native fetch may independently retain an eligible child under its
+existing HTTP rules. This component grants no additional retention or private
+reuse permission and does not change fragment-cache settings.
+
+## Remaining application and output lifecycle
+
+The acquisition and manifest helpers have no production caller. They do not
 delay or rekey legacy private reuse. A complete inventory must precede any
 future projected-private lookup/commit, and its context must be checked there
 again. Missing/busy children cannot be replaced with WordPress source-cache
-bytes or a second render. Required cold public children still need their normal
-once-only producer fetch, with the same bytes used for inventory and original
-delivery even when the response cannot be retained in public cache.
+bytes or a second render. The local acquired bytes still need integration into
+original delivery, including when a response cannot be retained in public cache.
 
 That requires response-local provenance and occurrence-aware ownership. A
 URL-only retained fragment map cannot replay different uncached outputs or
@@ -100,8 +139,12 @@ issuer fields for repeated occurrences of one URL. Request-local delivery
 permission must remain separate from any cross-request retention grant. A
 future emitter must use a validated bound copy program on the composed logical
 stream; it must not patch a cached object's old ESI offsets or publish private
-expanded bytes. None of cold capture/replay, that emitter or its application
-handoff is implemented by this slice.
+expanded bytes. Parent header/cookie decisions and final negotiated encoding
+must be settled before transmit; a body filter cannot discover issuer fields
+after the HTTP transport has written headers. That direct COPY emitter,
+application readback and original-delivery integration are not implemented here.
+Original-render execution facts must be bound to the actual source bytes;
+another prepare-time application registry cannot fill gaps in cached sources.
 
 None of that integration is enabled here. The future handoff, entry-mode
 identity, immutable source readback and separate projected metadata namespace
@@ -208,3 +251,17 @@ original delivery remained intact. Fixture producers were synthetic; these do
 not establish WordPress/browser execution, a projected-private cache hit or
 parallel-ESI acquisition. Failed fixture/build attempts were preserved apart
 from corrected runs. No new VCC entry or capability was published.
+
+Cold-acquisition-only native cases subsequently exercised a normal cold fetch
+whose actual object was then a canonical HIT, and repeated uncached occurrences
+of the same URL with distinct actual bodies and issuer fields. Further cases
+covered an empty public 200 and a real busy-object suspension followed by native
+reembark. A late deliver restart selected a final unclassified/private response;
+its actual body/cookie remained local without public attachment. A separate
+fixture corrupted only an acquired ESI-vector copy and verified that attachment
+refusal retained the actual local bytes without another fetch. All use actual
+native requests with synthetic producers. The private checkpoints deliberately
+stop parent ESI output: these are source-acquisition checks, not proof of correct
+composed document delivery, application readback, browser execution or pESI.
+Failed controls were retained separately, including fixture diagnostics and
+the native synthetic-header/filter-restart defects found before correction.

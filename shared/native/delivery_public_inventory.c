@@ -221,6 +221,7 @@ int delivery_inventory_context(const struct delivery_public_inventory *p, double
             !delivery_selection_digest(s->esi,s->esi_length,esi) ||
             !inventory_text(&f,s->generation) || !inventory_text(&f,s->representation) ||
             !inventory_text(&f,s->authority) || !inventory_text(&f,s->encoding) ||
+            !inventory_number(&f,s->request_local) ||
             !inventory_text(&f,s->selected_host) || !inventory_text(&f,s->selected_url) ||
             !inventory_text(&f,body) || !inventory_text(&f,esi) ||
             !inventory_number(&f,s->gzip_start) || !inventory_number(&f,s->gzip_last) ||

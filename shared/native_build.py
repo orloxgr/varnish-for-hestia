@@ -84,7 +84,7 @@ def build():
                'delivery_reuse_wire.c','delivery_reuse_wire.h','delivery_reuse_metadata.c','delivery_reuse_runtime.c',
                'delivery_fragments_wire.c','delivery_fragments_wire.h','delivery_fragments_runtime.c','delivery_fragments_reuse.c',
                'delivery_public_inventory.c','delivery_public_inventory.h','delivery_public_inventory_runtime.c',
-               'delivery_public_view.c','delivery_public_view.h','delivery_public_probe.c','delivery_public_manifest.c')}
+               'delivery_public_view.c','delivery_public_view.h','delivery_public_probe.c','delivery_public_manifest.c','delivery_public_fetch.c')}
     inputs['abi'] = (include/'vmod_abi.h').read_bytes()
     # The virtual fetch uses the installed internal http_conn layout. Strict
     # VRT ABI alone is insufficient as a build receipt for internal headers.
@@ -127,7 +127,7 @@ def build():
                'delivery_reuse_wire.c','delivery_reuse_wire.h','delivery_reuse_metadata.c','delivery_reuse_runtime.c',
                'delivery_fragments_wire.c','delivery_fragments_wire.h','delivery_fragments_runtime.c','delivery_fragments_reuse.c',
                'delivery_public_inventory.c','delivery_public_inventory.h','delivery_public_inventory_runtime.c',
-               'delivery_public_view.c','delivery_public_view.h','delivery_public_probe.c','delivery_public_manifest.c'):
+               'delivery_public_view.c','delivery_public_view.h','delivery_public_probe.c','delivery_public_manifest.c','delivery_public_fetch.c'):
                 (folder/name).write_bytes(inputs[name])
             # vmodtool hashes directives, not their documentation. Put the
             # source/ABI identity in $Module so a C-only update gets a new DSO

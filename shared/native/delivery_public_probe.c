@@ -63,7 +63,7 @@ static int inventory_probe_deliver(VRT_CTX) {
     /* Do not synthesize over this selected HIT: cnt_deliver's synth path
      * cancels/stashes its object. The private transport simply consumes no
      * body after the independent pin/copy, preserving the original object. */
-    VRT_l_resp_do_esi(ctx,0); VRT_l_resp_filters(ctx,NULL,TOSTRAND("")); return 1;
+    VRT_l_resp_filters(ctx,NULL,TOSTRAND("")); return 1;
 }
 static int inventory_probe_selected(VRT_CTX, const struct continuation *d, size_t index) {
     const struct inventory_probe_frame *frame = inventory_probe_frame(ctx);

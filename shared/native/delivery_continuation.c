@@ -20,6 +20,10 @@ static int inventory_probe_miss(VRT_CTX);
 static int inventory_probe_hit(VRT_CTX);
 static int inventory_probe_deliver(VRT_CTX);
 static int inventory_probe_selected(VRT_CTX, const struct continuation *, size_t);
+static int inventory_fetch_active(VRT_CTX);
+static int inventory_fetch_deliver(VRT_CTX);
+struct inventory_fetch_result;
+static void inventory_fetch_results_free(struct inventory_fetch_result *);
 struct guest_request {
     unsigned captured, eligible, disabled, public_esi;
     unsigned shared_candidate, shared_proved, fallback_restart, projected_fill, filling;
@@ -271,6 +275,7 @@ struct continuation {
     struct delivery_public_inventory *public_inventory;
     struct worker *inventory_worker; /* refreshed by the current TOP owner */
     struct inventory_manifest *inventory_manifest;
+    struct inventory_fetch_result *inventory_results;
 };
 static int source_retention_capture(VRT_CTX, struct continuation *);
 static int source_retention_current(const struct continuation *);
@@ -403,6 +408,7 @@ static void delivery_fini(VRT_CTX, void *value) {
     d->inventory_worker = ctx->req->wrk;
     delivery_inventory_free(d->public_inventory);
     inventory_manifest_free(d->inventory_manifest);
+    inventory_fetch_results_free(d->inventory_results);
     source_retention_free(d);
     public_seed_free(d);
     delivery_reuse_release(ctx,d->reuse_plan);
@@ -836,7 +842,7 @@ VCL_INT vmod_delivery_recv(VRT_CTX, struct vmod_priv *priv) {
     struct continuation *d = priv->priv;
     const char *url;
     unsigned i;
-    if (inventory_probe_ingress(ctx)) return 0;
+    if (inventory_probe_ingress(ctx) || inventory_fetch_active(ctx)) return 0;
     if (!d) return 0;
     if (!ctx->req->esi_level && d->source_retention && d->source_retention->phase == 3 &&
         !source_retention_resume(ctx,d)) return -1;
@@ -934,7 +940,7 @@ VCL_INT vmod_delivery_recv(VRT_CTX, struct vmod_priv *priv) {
 
 VCL_BOOL vmod_delivery_guard(VRT_CTX, struct vmod_priv *priv) {
     struct continuation *d = priv->priv;
-    if (inventory_probe_ingress(ctx)) return 0;
+    if (inventory_probe_ingress(ctx) || inventory_fetch_active(ctx)) return 0;
     /* A retained public closure cannot authorize a newly introduced private
      * child on a later guest HIT. PHP declines such closures before admission;
      * an unexpected runtime change remains an observable signed-child failure. */
@@ -1886,3 +1892,4 @@ int vmod_delivery_event(VRT_CTX, struct vmod_priv *priv, enum vcl_event_e event)
 #include "delivery_public_inventory_runtime.c"
 #include "delivery_public_probe.c"
 #include "delivery_public_manifest.c"
+#include "delivery_public_fetch.c"
