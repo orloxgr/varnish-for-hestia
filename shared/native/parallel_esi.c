@@ -24,6 +24,7 @@ VCL_BOOL vmod_parallel_esi(VRT_CTX) {
      * no pESI transport state. Never re-add its filter after source capture. */
     if (inventory_probe_frame(ctx) || inventory_fetch_active(ctx)) return 0;
 #endif
+    if (delivery_copy_active(ctx)) return 0;
     struct vmod_priv *priv = VRT_priv_top_get(ctx, &parallel_esi_top_token);
     return priv && priv->priv == &parallel_esi_modes[1];
 }

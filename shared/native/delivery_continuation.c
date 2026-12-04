@@ -5,12 +5,15 @@
 #include <strings.h>
 #include "cache/cache_filter.h"
 #include "vcl.h"
+#include "vtim.h"
 #include "vrt_obj.h"
 #include "delivery_envelope.h"
 #include "delivery_reuse_wire.h"
 #include "delivery_mutation_wire.h"
 #include "delivery_fragments_wire.h"
 #include "delivery_public_inventory.h"
+#include "delivery_public_view.h"
+#include "delivery_copy_program.h"
 
 /* Separate top-request eligibility storage does not create a continuation. */
 static const char guest_top_token;
@@ -19,11 +22,17 @@ static int inventory_probe_ingress(VRT_CTX);
 static int inventory_probe_miss(VRT_CTX);
 static int inventory_probe_hit(VRT_CTX);
 static int inventory_probe_deliver(VRT_CTX);
-static int inventory_probe_selected(VRT_CTX, const struct continuation *, size_t);
+static inline int inventory_probe_selected(VRT_CTX, const struct continuation *, size_t);
 static int inventory_fetch_active(VRT_CTX);
 static int inventory_fetch_deliver(VRT_CTX);
 struct inventory_fetch_result;
 static void inventory_fetch_results_free(struct inventory_fetch_result *);
+struct delivery_copy_state;
+static void delivery_copy_state_free(struct delivery_copy_state *);
+static int delivery_copy_active(VRT_CTX);
+#ifdef UC_NATIVE_PUBLIC_PROBE
+static const struct vdp delivery_copy_filter;
+#endif
 struct guest_request {
     unsigned captured, eligible, disabled, public_esi;
     unsigned shared_candidate, shared_proved, fallback_restart, projected_fill, filling;
@@ -276,6 +285,7 @@ struct continuation {
     struct worker *inventory_worker; /* refreshed by the current TOP owner */
     struct inventory_manifest *inventory_manifest;
     struct inventory_fetch_result *inventory_results;
+    struct delivery_copy_state *copy_state;
 };
 static int source_retention_capture(VRT_CTX, struct continuation *);
 static int source_retention_current(const struct continuation *);
@@ -409,6 +419,7 @@ static void delivery_fini(VRT_CTX, void *value) {
     delivery_inventory_free(d->public_inventory);
     inventory_manifest_free(d->inventory_manifest);
     inventory_fetch_results_free(d->inventory_results);
+    delivery_copy_state_free(d->copy_state);
     source_retention_free(d);
     public_seed_free(d);
     delivery_reuse_release(ctx,d->reuse_plan);
@@ -1873,7 +1884,18 @@ int vmod_delivery_event(VRT_CTX, struct vmod_priv *priv, enum vcl_event_e event)
             VRT_fail(ctx,"UltraCache registry epoch initialization failed");
             return -1;
         }
+#ifdef UC_NATIVE_PUBLIC_PROBE
+        error = VRT_AddFilter(ctx,NULL,&delivery_copy_filter);
+        if (error) {
+            public_selection_vcl_event(VCL_EVENT_DISCARD);
+            delivery_snapshot_unload(ctx,priv); VRT_RemoveFilter(ctx,&delivery_filter,NULL);
+            VRT_fail(ctx,"COPY output filter registration failed"); return -1;
+        }
+#endif
     } else if (event == VCL_EVENT_DISCARD) {
+#ifdef UC_NATIVE_PUBLIC_PROBE
+        VRT_RemoveFilter(ctx,NULL,&delivery_copy_filter);
+#endif
         public_selection_vcl_event(event);
         delivery_snapshot_unload(ctx,priv);
         VRT_RemoveFilter(ctx,&delivery_filter,NULL);
@@ -1893,3 +1915,4 @@ int vmod_delivery_event(VRT_CTX, struct vmod_priv *priv, enum vcl_event_e event)
 #include "delivery_public_probe.c"
 #include "delivery_public_manifest.c"
 #include "delivery_public_fetch.c"
+#include "delivery_copy_runtime.c"

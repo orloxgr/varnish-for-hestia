@@ -65,7 +65,7 @@ static int inventory_probe_deliver(VRT_CTX) {
      * body after the independent pin/copy, preserving the original object. */
     VRT_l_resp_filters(ctx,NULL,TOSTRAND("")); return 1;
 }
-static int inventory_probe_selected(VRT_CTX, const struct continuation *d, size_t index) {
+static inline int inventory_probe_selected(VRT_CTX, const struct continuation *d, size_t index) {
     const struct inventory_probe_frame *frame = inventory_probe_frame(ctx);
     return frame && frame->owner == d && frame->index == index;
 }
@@ -165,5 +165,5 @@ static int inventory_probe_ingress(VRT_CTX) { (void)ctx; return 0; }
 static int inventory_probe_miss(VRT_CTX) { (void)ctx; return 0; }
 static int inventory_probe_hit(VRT_CTX) { (void)ctx; return 0; }
 static int inventory_probe_deliver(VRT_CTX) { (void)ctx; return 0; }
-static int inventory_probe_selected(VRT_CTX, const struct continuation *d, size_t i) { (void)ctx; (void)d; (void)i; return 0; }
+static inline int inventory_probe_selected(VRT_CTX, const struct continuation *d, size_t i) { (void)ctx; (void)d; (void)i; return 0; }
 #endif
