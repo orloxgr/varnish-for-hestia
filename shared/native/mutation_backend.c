@@ -26,6 +26,7 @@ static void mutation_task_fini(VRT_CTX, struct task *task) {
     if (!execution) return;
     if (ctx && ctx->http_bereq) http_Unset(ctx->http_bereq,h_mutation_context);
     pthread_mutex_lock(&lock);
+    source_frame_close_locked(task);
     /* Request metadata ends with its native owner. This is not a claim that
      * PHP/SQL ended; actual writes own separate tag invalidations. */
     {
@@ -133,6 +134,10 @@ VCL_BOOL vmod_mutation_backend_start(VRT_CTX, struct vmod_priv *priv, VCL_STRING
     memcpy(execution->header,prefix,sizeof(prefix)-1);
     memcpy(execution->header+sizeof(prefix)-1,header,length+1);
     execution->next = scope->executions; scope->executions = execution; task->mutation = execution;
+    if (execution->delivery_key) {
+        struct handoff *entry = delivery_entry(execution->delivery_key);
+        if (entry && entry->delivery) source_frame_bind_locked(entry->delivery,task,execution);
+    }
     http_SetHeader(ctx->http_bereq,execution->header);
     if (execution->delivery_key) {
         struct handoff *entry = delivery_entry(execution->delivery_key);

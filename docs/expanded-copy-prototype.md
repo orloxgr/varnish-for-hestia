@@ -150,3 +150,66 @@ assertion failure were preserved separately from corrected passing runs.
 These are component transport and negotiation checks. They do not qualify real
 WordPress plan input, browser scheduling, application-derived unit authority,
 HTTP/2, pESI acquisition, retained-private reuse or a production caller.
+
+## Dormant source-analysis frame
+
+`delivery_source_frame.c` owns an immutable decoded source frame before the
+first prepare. The real selected-parent constructor is provisionally in
+`D_FAILED` until acquisition/lookup finishes; this is distinct from its failure
+flag. Freeze requires that actual top-level delivery boundary, selected object,
+restart and table association, complete/current manifest counts and an
+independently registered JavaScript policy. The frame has its own decoded
+bodies, extents, ordered child events and per-placement terminal boundary
+leases. Public/private unit role and registered application URL scope remain
+separate concepts. No private body participates in the public source context.
+
+The optional JavaScript declaration is distinct from the existing cookie policy.
+Its versioned digest participates in authenticated declaration identity and
+manifest-current checks. The eventual application producer must derive it from
+the existing complete frontend settings identity and the execution
+representation revision. A cookie-policy digest does not cover JavaScript
+mode/dependency changes and must not substitute for this declaration.
+
+The frame binds once to the actual prepare task and execution challenge. A
+control-side reader may copy it only while that same execution/association is
+active and its registry, manifest and deadlines remain current. The copy owns
+all bytes/arrays/strings independently; it borrows no continuation, worker,
+task, native pin or view pointer. Response capture ends active readback and
+retains captured identity on TOP; task finalization clears the borrowed
+association. Retry, recovery and encoding tasks cannot renew the lease. A
+control request cannot perform selected-object HSH validation using its own
+different request. The original owner must recheck actual selected sources
+after prepare and before final COPY transmission.
+
+Current fresh application fragment rows are terminal: the registered renderer
+runs the canonical JavaScript rewrite, neutralizes ESI markup and bounds the
+result before the row enters the authenticated envelope. Envelope output is
+excluded from page/nonce finalizers. A terminal lease therefore binds the
+actual accepted same-prepare row/body pointer and hash, with distinct occurrence
+identity for repeated placements. A hypothetical nested private ESI fixture is
+not evidence of current producer topology. Public nesting still follows actual
+native include events. No new private subtree interpreter is introduced.
+
+This remains a component, without a public frame serializer, VCC entry,
+capability, control-operation branch or production freeze caller. Private
+export instrumentation exercised authenticated source-only control without a
+private reuse candidate, independent reply bytes after actual frame retirement,
+replay refusal, idempotent JavaScript declaration and refusal after only that
+policy changed. The changed declaration also retired the prepared source, so
+the existing owner rejected its response rather than rendering it again. A
+fixture-only compile failure and failed controls remain separate evidence.
+Another native pair kept captured identity after the prepare execution ended
+and verified that readback closed on real response headers while the producer
+was still streaming the JSON body. These are synthetic-producer component
+checks, not a WordPress decoder, plan or browser qualification.
+
+Global fragment caching OFF from the first publication remains an explicit
+integration gap. Existing boundary discovery is populated from retained guest
+input declarations; a retained pure raw parent can outlive that evidence when
+the nonempty guest closure is not retained. The control tests exposed this
+before freeze. Supporting this path requires an independently authenticated
+source-manifest descriptor/count declaration from the approved original pure
+source operation, bound to its actual locator and source generation. It must
+not fabricate a reuse recipe/candidate, add cookie inputs or relax the full
+count check. A source-frame-only analysis lease never changes private cache
+permission or grants shared admission.

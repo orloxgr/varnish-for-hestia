@@ -8,6 +8,7 @@ struct inventory_manifest {
     char *scope, *host;
     char epoch[65], incarnation[65], revision[65], discovery_revision[65];
     char native_policy[65], wordpress_policy[65], reuse_policy[65];
+    char javascript_policy[65];
     char publication[65], representation[65];
     uint64_t declaration_identity;
     double deadline;
@@ -28,6 +29,7 @@ static int inventory_manifest_current_locked(const struct continuation *d) {
         strcmp(scope->revision,m->revision) || strcmp(scope->native_policy,m->native_policy) ||
         strcmp(scope->wordpress_policy,m->wordpress_policy) || strcmp(scope->policy,m->reuse_policy) ||
         strcmp(p->wordpress_policy,m->wordpress_policy) || m->deadline <= VTIM_real() ||
+        strcmp(p->javascript_policy,m->javascript_policy) ||
         strcmp(d->reuse_publication,m->publication) || strcmp(d->reuse_representation,m->representation)) return 0;
     discovery = delivery_reuse_discovery(scope,d);
     return discovery && !strcmp(discovery->revision,m->discovery_revision) &&
@@ -60,6 +62,7 @@ static inline int delivery_inventory_manifest_capture(VRT_CTX, struct continuati
     memcpy(m->epoch,public_registry_epoch,65); memcpy(m->incarnation,scope->incarnation,65);
     memcpy(m->revision,scope->revision,65); memcpy(m->discovery_revision,discovery->revision,65);
     memcpy(m->native_policy,scope->native_policy,65); memcpy(m->wordpress_policy,scope->wordpress_policy,65);
+    memcpy(m->javascript_policy,p->javascript_policy,65);
     memcpy(m->reuse_policy,scope->policy,65); memcpy(m->publication,d->reuse_publication,65);
     memcpy(m->representation,d->reuse_representation,65);
     m->declaration_identity = p->identity; m->deadline = fmin(discovery->deadline,d->public_deadline);

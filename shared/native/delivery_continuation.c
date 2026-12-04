@@ -28,6 +28,12 @@ static int inventory_fetch_deliver(VRT_CTX);
 struct inventory_fetch_result;
 static void inventory_fetch_results_free(struct inventory_fetch_result *);
 struct delivery_copy_state;
+struct delivery_source_frame;
+struct mutation_execution;
+static void delivery_source_frame_free(struct delivery_source_frame *);
+static void source_frame_bind_locked(struct continuation *, struct task *, struct mutation_execution *);
+static void source_frame_close_locked(struct task *);
+static void source_frame_capture_locked(struct continuation *, struct task *, int);
 static void delivery_copy_state_free(struct delivery_copy_state *);
 static int delivery_copy_active(VRT_CTX);
 static int copy_encode_active(VRT_CTX);
@@ -295,6 +301,7 @@ struct continuation {
     struct inventory_manifest *inventory_manifest;
     struct inventory_fetch_result *inventory_results;
     struct delivery_copy_state *copy_state;
+    struct delivery_source_frame *source_frame; /* dormant, exact prepare analysis lease */
 };
 static int source_retention_capture(VRT_CTX, struct continuation *);
 static int source_retention_current(const struct continuation *);
@@ -429,6 +436,7 @@ static void delivery_fini(VRT_CTX, void *value) {
     inventory_manifest_free(d->inventory_manifest);
     inventory_fetch_results_free(d->inventory_results);
     delivery_copy_state_free(d->copy_state);
+    delivery_source_frame_free(d->source_frame);
     source_retention_free(d);
     public_seed_free(d);
     delivery_reuse_release(ctx,d->reuse_plan);
@@ -1510,6 +1518,7 @@ VCL_BOOL vmod_delivery_capture(VRT_CTX, struct vmod_priv *priv) {
             !strcmp(recovery,"request-snapshot-v1");
         entry->delivery->prepare_response_time = ctx->now;
     }
+    if (d) source_frame_capture_locked(d,task,valid);
     pthread_mutex_unlock(&lock);
     clear_fields(first);
     http_Unset(ctx->http_beresp,H_Set_Cookie);
@@ -1936,3 +1945,4 @@ int vmod_delivery_event(VRT_CTX, struct vmod_priv *priv, enum vcl_event_e event)
 #include "delivery_public_fetch.c"
 #include "delivery_copy_runtime.c"
 #include "delivery_copy_encoding.c"
+#include "delivery_source_frame.c"

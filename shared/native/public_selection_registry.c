@@ -50,6 +50,7 @@ struct public_declaration {
     unsigned source_retention;
     unsigned guest_public_esi;
     unsigned public_seed;
+    char javascript_policy[65]; /* separate optional initial-execution declaration */
     uint64_t public_fill_revision, identity;
     struct public_fill_receipt *public_fills; /* authority metadata only, no bytes */
     unsigned backend_features;
@@ -210,7 +211,15 @@ VCL_STRING vmod_selection_epoch(VRT_CTX) {
 VCL_BOOL vmod_selection_register(VRT_CTX, VCL_STRING site, VCL_STRING host,
     VCL_STRING scope, VCL_STRING wordpress_policy, VCL_STRING names, VCL_BOOL enabled, VCL_STRING guest_policy) {
     struct public_declaration *next = NULL, **p;
+    const char *javascript = NULL;
     int participating = enabled || fragment_declaration_active(ctx,scope);
+    if (http_GetHdr(ctx->http_req,HDR("X-UltraCache-Public-Selection-JavaScript-Policy"),&javascript)) {
+#ifndef UC_NATIVE_PUBLIC_PROBE
+        return 0;
+#endif
+        if (http_CountHdr(ctx->http_req,HDR("X-UltraCache-Public-Selection-JavaScript-Policy")) != 1 ||
+            strncmp(javascript,"1.",2) || !public_policy(javascript+2)) return 0;
+    }
     if (!site || !*site || !host || !*host || !delivery_selection_scope_valid(scope) ||
         (participating && (!public_policy(wordpress_policy) || (guest_policy && *guest_policy && !public_policy(guest_policy))))) return 0;
     if (participating) {
@@ -220,6 +229,7 @@ VCL_BOOL vmod_selection_register(VRT_CTX, VCL_STRING site, VCL_STRING host,
         next->wordpress_policy = strdup(wordpress_policy); next->names = public_names(names);
         next->guest_policy = strdup(guest_policy ? guest_policy : "");
         next->parent_enabled = enabled;
+        if (javascript) memcpy(next->javascript_policy,javascript+2,65);
         next->backend_features = delivery_header_equals(ctx->http_req,
             HDR("X-UltraCache-Public-Selection-Backend-Features-Version"),"1");
         next->public_source = delivery_header_equals(ctx->http_req,
@@ -255,6 +265,7 @@ VCL_BOOL vmod_selection_register(VRT_CTX, VCL_STRING site, VCL_STRING host,
         /* Authenticated readvertisement of the same policy is idempotent.
          * An actual policy/owner change drops the associated input evidence. */
         if (next && !strcmp(old->wordpress_policy,next->wordpress_policy) &&
+            !strcmp(old->javascript_policy,next->javascript_policy) &&
             !strcmp(old->names,next->names) && !strcmp(old->guest_policy,next->guest_policy) &&
             old->public_source == next->public_source && old->public_projection == next->public_projection &&
             old->inline_selection == next->inline_selection &&
