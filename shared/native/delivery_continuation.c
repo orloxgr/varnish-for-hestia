@@ -15,6 +15,11 @@
 /* Separate top-request eligibility storage does not create a continuation. */
 static const char guest_top_token;
 static int public_seed_dispatch(VRT_CTX);
+static int inventory_probe_ingress(VRT_CTX);
+static int inventory_probe_miss(VRT_CTX);
+static int inventory_probe_hit(VRT_CTX);
+static int inventory_probe_deliver(VRT_CTX);
+static int inventory_probe_selected(VRT_CTX, const struct continuation *, size_t);
 struct guest_request {
     unsigned captured, eligible, disabled, public_esi;
     unsigned shared_candidate, shared_proved, fallback_restart, projected_fill, filling;
@@ -152,6 +157,8 @@ enum delivery_phase { D_QUEUED, D_PREPARE, D_RETURN, D_READY,
 enum public_source_stage { SOURCE_NONE, SOURCE_RESOLVER, SOURCE_CAPTURE, SOURCE_PERSONAL, SOURCE_COMPLETE };
 enum reuse_lookup_result { REUSE_PLAN_MISS, REUSE_PLAN_HIT };
 struct delivery_reuse_plan;
+struct inventory_manifest;
+static void inventory_manifest_free(struct inventory_manifest *);
 struct reuse_scope;
 enum public_seed_phase { PS_IDLE, PS_PROBE_QUEUED, PS_PROBE, PS_FILL_QUEUED, PS_FILL,
     PS_BATCH_QUEUED, PS_BATCH, PS_RETURN, PS_DONE };
@@ -263,6 +270,7 @@ struct continuation {
     /* Dormant internal acquisition owner; no negotiated protocol or caller yet. */
     struct delivery_public_inventory *public_inventory;
     struct worker *inventory_worker; /* refreshed by the current TOP owner */
+    struct inventory_manifest *inventory_manifest;
 };
 static int source_retention_capture(VRT_CTX, struct continuation *);
 static int source_retention_current(const struct continuation *);
@@ -394,6 +402,7 @@ static void delivery_fini(VRT_CTX, void *value) {
     close_owner(&d->association);
     d->inventory_worker = ctx->req->wrk;
     delivery_inventory_free(d->public_inventory);
+    inventory_manifest_free(d->inventory_manifest);
     source_retention_free(d);
     public_seed_free(d);
     delivery_reuse_release(ctx,d->reuse_plan);
@@ -827,6 +836,7 @@ VCL_INT vmod_delivery_recv(VRT_CTX, struct vmod_priv *priv) {
     struct continuation *d = priv->priv;
     const char *url;
     unsigned i;
+    if (inventory_probe_ingress(ctx)) return 0;
     if (!d) return 0;
     if (!ctx->req->esi_level && d->source_retention && d->source_retention->phase == 3 &&
         !source_retention_resume(ctx,d)) return -1;
@@ -924,6 +934,7 @@ VCL_INT vmod_delivery_recv(VRT_CTX, struct vmod_priv *priv) {
 
 VCL_BOOL vmod_delivery_guard(VRT_CTX, struct vmod_priv *priv) {
     struct continuation *d = priv->priv;
+    if (inventory_probe_ingress(ctx)) return 0;
     /* A retained public closure cannot authorize a newly introduced private
      * child on a later guest HIT. PHP declines such closures before admission;
      * an unexpected runtime change remains an observable signed-child failure. */
@@ -1873,3 +1884,5 @@ int vmod_delivery_event(VRT_CTX, struct vmod_priv *priv, enum vcl_event_e event)
 #include "delivery_public_seed_runtime.c"
 #include "delivery_source_retention.c"
 #include "delivery_public_inventory_runtime.c"
+#include "delivery_public_probe.c"
+#include "delivery_public_manifest.c"

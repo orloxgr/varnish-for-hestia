@@ -53,13 +53,18 @@ def native_reuse_source(include):
             stash=(receipt.parent/'cache_req_stash.h').read_bytes()
             if hashlib.sha256(stash).hexdigest()!=record['requestStashHeader'].get('sha256'):
                 raise RuntimeError('Bundled native request stash differs from verified source')
+        interpreter = None
+        if record.get('workerInterpreterHeader'):
+            interpreter=(receipt.parent/'vcc_interface.h').read_bytes()
+            if hashlib.sha256(interpreter).hexdigest()!=record['workerInterpreterHeader'].get('sha256'):
+                raise RuntimeError('Bundled native worker interpreter differs from verified source')
         if revision!=installed[1]:continue
         layouts=record.get('installedHeaders',{})
         if set(layouts)!={'cache/cache.h','cache/cache_int.h','waiter/waiter.h'}:
             raise RuntimeError('Incomplete bundled native engine layout receipt')
         if any(hashlib.sha256((include/name).read_bytes()).hexdigest()!=expected for name,expected in layouts.items()):
             continue
-        return header,record,pool,counters,transport,stash
+        return header,record,pool,counters,transport,stash,interpreter
     return None
 
 
@@ -79,7 +84,7 @@ def build():
                'delivery_reuse_wire.c','delivery_reuse_wire.h','delivery_reuse_metadata.c','delivery_reuse_runtime.c',
                'delivery_fragments_wire.c','delivery_fragments_wire.h','delivery_fragments_runtime.c','delivery_fragments_reuse.c',
                'delivery_public_inventory.c','delivery_public_inventory.h','delivery_public_inventory_runtime.c',
-               'delivery_public_view.c','delivery_public_view.h')}
+               'delivery_public_view.c','delivery_public_view.h','delivery_public_probe.c','delivery_public_manifest.c')}
     inputs['abi'] = (include/'vmod_abi.h').read_bytes()
     # The virtual fetch uses the installed internal http_conn layout. Strict
     # VRT ABI alone is insufficient as a build receipt for internal headers.
@@ -99,6 +104,7 @@ def build():
         inputs['engine-counter-header'] = private_reuse[3]
         inputs['engine-transport-header'] = private_reuse[4]
         if private_reuse[5]: inputs['engine-request-stash-header'] = private_reuse[5]
+        if private_reuse[6]: inputs['engine-worker-interpreter-header'] = private_reuse[6]
         inputs['engine-private-receipt'] = json.dumps(private_reuse[1],sort_keys=True).encode()
     signature = hashlib.sha256(b'cookie-handoff-build-1\0'+b''.join(inputs.values())).hexdigest()
     library = target/'libvmod_cookie_handoff.so'
@@ -121,7 +127,7 @@ def build():
                'delivery_reuse_wire.c','delivery_reuse_wire.h','delivery_reuse_metadata.c','delivery_reuse_runtime.c',
                'delivery_fragments_wire.c','delivery_fragments_wire.h','delivery_fragments_runtime.c','delivery_fragments_reuse.c',
                'delivery_public_inventory.c','delivery_public_inventory.h','delivery_public_inventory_runtime.c',
-               'delivery_public_view.c','delivery_public_view.h'):
+               'delivery_public_view.c','delivery_public_view.h','delivery_public_probe.c','delivery_public_manifest.c'):
                 (folder/name).write_bytes(inputs[name])
             # vmodtool hashes directives, not their documentation. Put the
             # source/ABI identity in $Module so a C-only update gets a new DSO
@@ -133,13 +139,15 @@ def build():
             (folder/'vmod_vcs_version.txt').write_text(signature+'\n')
             (folder/'config.h').write_text('#define PACKAGE_VERSION "'+signature+'"\n'+
                 ('#define UC_NATIVE_PRIVATE_REUSE 1\n' if private_reuse else '')+
-                ('#define UC_NATIVE_REQUEST_STASH 1\n' if private_reuse and private_reuse[5] else ''))
+                ('#define UC_NATIVE_REQUEST_STASH 1\n' if private_reuse and private_reuse[5] else '')+
+                ('#define UC_NATIVE_PUBLIC_PROBE 1\n' if private_reuse and private_reuse[6] else ''))
             if private_reuse:
                 (folder/'uc_engine_objhead.h').write_bytes(private_reuse[0])
                 (folder/'uc_engine_pool.h').write_bytes(private_reuse[2])
                 (folder/'uc_engine_counters.h').write_bytes(private_reuse[3])
                 (folder/'uc_engine_transport.h').write_bytes(private_reuse[4])
                 if private_reuse[5]: (folder/'uc_engine_req_stash.h').write_bytes(private_reuse[5])
+                if private_reuse[6]: (folder/'uc_engine_vcc_interface.h').write_bytes(private_reuse[6])
             command('python3',tool,'cookie_handoff.vcc',cwd=folder)
             command('cc','-Wall','-Wextra','-Werror','-fPIC','-shared','-pthread',
                     '-I'+str(include),'-I.',*compression['compileFlags'],'cookie_handoff.c','delivery_envelope.c','delivery_public_inventory.c','delivery_public_view.c','vcc_if.c',

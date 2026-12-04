@@ -11,6 +11,9 @@ struct inventory_native_pin {
     unsigned char digest[VSHA256_LEN];
     char **headers;
     unsigned nhd;
+    char **ingress_headers;
+    unsigned ingress_nhd;
+    struct vcl *vcl;
     char *site, *host, *url, *scope;
     char epoch[65], receipt[65];
     uint64_t declaration_identity, revision;
@@ -21,6 +24,9 @@ static void inventory_native_release(void *context, void *value) {
     unsigned i;
     if (pin->object) (void)HSH_DerefObjCore(d->inventory_worker,&pin->object);
     for (i = 0; i < pin->nhd; ++i) free(pin->headers[i]);
+    for (i = 0; i < pin->ingress_nhd; ++i) free(pin->ingress_headers[i]);
+    if (pin->vcl) VCL_Rel(&pin->vcl);
+    free(pin->ingress_headers);
     free(pin->headers); free(pin->site); free(pin->host); free(pin->url); free(pin->scope); free(pin);
 }
 /* No header carries permission to capture a personal/expanded object. This
@@ -47,6 +53,15 @@ static int inventory_native_snapshot(VRT_CTX, struct inventory_native_pin *pin) 
         if (!pin->headers[i]) return 0;
     }
     memcpy(pin->digest,ctx->req->digest,sizeof(pin->digest));
+    hp = ctx->http_req0;
+    pin->ingress_headers = calloc(hp->nhd,sizeof(*pin->ingress_headers));
+    if (!pin->ingress_headers) return 0;
+    pin->ingress_nhd = hp->nhd;
+    for (i = 0; i < hp->nhd; ++i) if (hp->hd[i].b) {
+        pin->ingress_headers[i] = strdup(hp->hd[i].b);
+        if (!pin->ingress_headers[i]) return 0;
+    }
+    pin->vcl = ctx->req->vcl; VCL_Ref(pin->vcl);
     return 1;
 }
 /* Replay only the ACTUAL previously selected canonical digest and request Vary
@@ -108,7 +123,8 @@ static inline int delivery_inventory_capture_selected(VRT_CTX, struct continuati
         !d->site || http_GetStatus(ctx->http_resp) != 200 || VRT_r_obj_uncacheable(ctx) ||
         !http_GetHdr(ctx->http_req,H_Host,&host)) return 0;
     o = &inventory->nodes[index];
-    if (strcmp(o->url,ctx->http_req->hd[HTTP_HDR_URL].b) || strcmp(o->host,host) ||
+    if (((strcmp(o->url,ctx->http_req->hd[HTTP_HDR_URL].b) || strcmp(o->host,host)) &&
+         !inventory_probe_selected(ctx,d,index)) ||
         strcmp(ctx->http_req->hd[HTTP_HDR_METHOD].b,"GET")) return 0;
     d->inventory_worker = ctx->req->wrk;
     source = calloc(1,sizeof(*source)); pin = calloc(1,sizeof(*pin));
@@ -129,8 +145,10 @@ static inline int delivery_inventory_capture_selected(VRT_CTX, struct continuati
         if (!public_policy(receipt)) goto done;
         memcpy(pin->receipt,receipt,65);
     }
-    pin->site = strdup(d->site); pin->host = strdup(host); pin->url = strdup(o->url);
-    if (!pin->site || !pin->host || !pin->url || !inventory_native_snapshot(ctx,pin)) goto done;
+    pin->site = strdup(d->site); pin->host = strdup(host); pin->url = strdup(ctx->http_req->hd[HTTP_HDR_URL].b);
+    source->selected_host = strdup(host); source->selected_url = strdup(ctx->http_req->hd[HTTP_HDR_URL].b);
+    if (!pin->site || !pin->host || !pin->url || !source->selected_host || !source->selected_url ||
+        !inventory_native_snapshot(ctx,pin)) goto done;
     pthread_mutex_lock(&lock);
     p = public_declaration_for_url(pin->site,pin->host,pin->url);
     if (p) {

@@ -43,26 +43,65 @@ revision and receipt checks remain separate. The TOP finalizer releases all
 pins and snapshots. No original cache object, byte sequence or ESI vector is
 modified and there is no fetch or additional application render.
 
-## Exact remaining control-flow boundary
+## Internal canonical child dispatcher
 
 The current hot entry in `vmod_delivery_deliver` calls
 `delivery_reuse_capture_parent` and then `delivery_reuse_try_hit` before native
-ESI child requests exist. The existing public-seed continuation probes public
-children later through real receive/hash restarts; its signed ticket provides
-URL/count coverage, not the nested occurrence tree. The new capture primitive
-does not yet dispatch these probes or delay projected metadata lookup.
+ESI child requests exist. The dormant `delivery_public_probe.c` component can
+dispatch a separate read-only native child between those operations. It uses
+the actual selected parent's ingress snapshot, native ESI depth and VCL, then
+runs the real receive/hash/Vary path. Nested and repeated placements remain
+separate. Literal include host/URL and actual selected host/URL are retained
+separately, so legitimate receive rewrites are not treated as identical source
+identities. The existing public-seed continuation's signed URL/count coverage
+alone is not a replacement for this occurrence tree.
 
 Canonical child selection must run through the real receive and hash path:
 application/site selection, fragment routing, custom receive code, cookie
 projection, normalized key, selection epoch, native site/aggressive dimensions
 and native Vary. The existing private-object lookup digest cannot substitute
-for this. The dispatcher must position this component at each actual selected
-public child, resolve every private boundary through authenticated authority,
-complete the tree, and revalidate the final context at projected metadata's
-actual lookup/commit boundary. Missing/busy children need explicit acquisition
-outcomes; they cannot be replaced by WordPress source-cache bytes or another
-render. Cold bytes absent before their first producer invocation likewise need
-an agreed later lifecycle boundary.
+for this. Read-only outcomes distinguish a pinned fresh selection, missing or
+busy work, receive policy refusal and unapproved source. A stale GRACE object
+is rejected before native lookup can start a background origin fetch. Probes
+never wait for busy objects or initiate an application render. A private
+no-output transport keeps the selected source object intact. The worker's
+interpreter, log, method state and current request are restored on completion.
+Only the exact acquisition frame suppresses the adapter's final pESI activation;
+the immutable TOP mode and ordinary ESI children are unchanged. Transport
+cleanup closes delivery processors without cancelling the selected object.
+The engine interpreter layout comes from a bundled upstream header with an
+independent pinned Git-blob/hash receipt; unknown engine interfaces do not use
+guessed layouts.
+
+`delivery_public_manifest.c` obtains opaque private boundary references from
+the existing authenticated selected-publication discovery owner. It does not
+look up private bodies or metadata. Each reference binds the exact accepted
+host, current longest application scope, declaration, registry epoch,
+incarnation/revision, policies, selected publication/representation and recipe
+descriptor. Literal descriptor matches on another host are refused; aliases
+need explicit accepted ownership before they can qualify. Final context checks
+the actual per-descriptor occurrence counts and revalidates every source and
+boundary. Unknown placements remain unresolved, rather than receiving public
+or private permission from a URL pattern.
+
+## Remaining cold and application lifecycle
+
+The dispatcher and manifest helpers have no production caller. They do not
+delay or rekey legacy private reuse. A complete inventory must precede any
+future projected-private lookup/commit, and its context must be checked there
+again. Missing/busy children cannot be replaced with WordPress source-cache
+bytes or a second render. Required cold public children still need their normal
+once-only producer fetch, with the same bytes used for inventory and original
+delivery even when the response cannot be retained in public cache.
+
+That requires response-local provenance and occurrence-aware ownership. A
+URL-only retained fragment map cannot replay different uncached outputs or
+issuer fields for repeated occurrences of one URL. Request-local delivery
+permission must remain separate from any cross-request retention grant. A
+future emitter must use a validated bound copy program on the composed logical
+stream; it must not patch a cached object's old ESI offsets or publish private
+expanded bytes. None of cold capture/replay, that emitter or its application
+handoff is implemented by this slice.
 
 None of that integration is enabled here. The future handoff, entry-mode
 identity, immutable source readback and separate projected metadata namespace
@@ -136,10 +175,9 @@ gzip/ESI object with its actual gzip-bit attributes and an application scope
 registered more specifically while the original pin was held.
 
 Those entries and barrier instrumentation exist only in private source exports,
-not production VCC or code. Boundary classification in the fixtures is explicitly
-synthetic. These checks do not qualify automatic public-child dispatch, actual
-nested public-object acquisition, decoded authored spans, the application
-handoff or WordPress/browser/private reuse. Tests used the ordinary native jail;
+not production VCC or code. Boundary classification in those initial fixtures
+was synthetic. Those checks alone did not qualify automatic public-child
+dispatch, actual nested acquisition or the application handoff. Tests used the ordinary native jail;
 owned managers and processes terminated and disposable files were exported then
 removed. Installed services, panel and production configuration stayed unchanged.
 An initial SDK signature failure and an initially uncompressed gzip fixture
@@ -155,4 +193,18 @@ hashes/events and standard gzip decoding with CRC/truncation rejection. The
 complete uninstrumented module compiled against the supported SDK as well.
 These establish internal decoded transport coordinates for the exercised native
 filter chains, not application authorization, a plan/readback wire contract,
-canonical child dispatch or cold single-render delivery.
+cold single-render delivery.
+
+Subsequent private entries invoked the actual canonical dispatcher before the
+legacy private lookup: nested/repeated hot selections used their actual native
+Vary, legitimate receive URL rewrites retained their selected identity, and a
+held busy source did not wait or start another origin request. A cold read-only
+miss left the original native response to perform its normal required fetch
+once. This is a refusal/unchanged-original check, not cold inventory completion.
+Later cases used the real selected-manifest boundary owner: absent manifest
+authority, stale GRACE selections, a foreign host with the same descriptor URL,
+and an extra actual private occurrence each refused complete context. Correct
+original delivery remained intact. Fixture producers were synthetic; these do
+not establish WordPress/browser execution, a projected-private cache hit or
+parallel-ESI acquisition. Failed fixture/build attempts were preserved apart
+from corrected runs. No new VCC entry or capability was published.

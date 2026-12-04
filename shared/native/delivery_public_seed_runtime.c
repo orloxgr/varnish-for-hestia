@@ -342,6 +342,7 @@ static int public_seed_recv(VRT_CTX, struct continuation *d) {
  * external request flag. A miss is intercepted before any upstream dispatch. */
 VCL_BOOL vmod_public_seed_probe(VRT_CTX, struct vmod_priv *priv) {
     const struct continuation *d = priv->priv;
+    if (inventory_probe_miss(ctx)) return 1;
     return !ctx->req->esi_level && d && d->public_seed && d->public_seed->phase == PS_PROBE &&
         d->public_seed->probe && !strcmp(d->public_seed->probe->url,ctx->http_req->hd[HTTP_HDR_URL].b);
 }
@@ -488,6 +489,7 @@ VCL_INT vmod_public_seed_deliver(VRT_CTX, struct vmod_priv *priv) {
     struct public_seed_context *s = d ? d->public_seed : NULL;
     const char *uri = ctx->http_req->hd[HTTP_HDR_URL].b;
     int current;
+    if (inventory_probe_deliver(ctx)) return 0;
     /* Commit before scp_deliver strips internal publication receipts. */
     if (!ctx->req->esi_level && source_retention_filling(d)) return source_retention_finish(ctx,d);
     if (!s || ctx->req->esi_level || (s->phase != PS_PROBE && s->phase != PS_FILL && s->phase != PS_BATCH)) return 0;
@@ -550,6 +552,7 @@ VCL_BOOL vmod_public_seed_hit(VRT_CTX, VCL_STRING site, VCL_STRING host, VCL_STR
     const struct public_fill_receipt *r;
     const struct reuse_scope *owner;
     int valid = 1;
+    if (inventory_probe_hit(ctx) < 0) return 0;
     if (!token) return 1;
     if (!site || !host) return 0;
     pthread_mutex_lock(&lock);

@@ -27,7 +27,7 @@ static int inventory_url(const char *url) {
 void delivery_inventory_source_free(struct delivery_inventory_source *s) {
     if (!s) return;
     if (s->pin && s->release) s->release(s->release_context,s->pin);
-    free(s->body); free(s->esi); free(s->encoding); free(s->extents); free(s);
+    free(s->body); free(s->esi); free(s->encoding); free(s->selected_host); free(s->selected_url); free(s->extents); free(s);
 }
 void delivery_inventory_free(struct delivery_public_inventory *p) {
     size_t i;
@@ -139,7 +139,8 @@ int delivery_inventory_attach(struct delivery_public_inventory *p, size_t index,
     struct delivery_inventory_source *s) {
     if (!p || p->failed || index >= p->count || p->nodes[index].kind != INVENTORY_UNRESOLVED || !s ||
         !s->pin || !s->release || (!s->body && s->body_length) || (!s->esi && s->esi_length) ||
-        !s->encoding || !inventory_digest(s->generation) || !inventory_digest(s->representation) ||
+        !s->encoding || !s->selected_host || !*s->selected_host || !inventory_url(s->selected_url) ||
+        !inventory_digest(s->generation) || !inventory_digest(s->representation) ||
         !inventory_digest(s->authority) || !isfinite(s->deadline)) goto failed;
     p->nodes[index].source = s;
     if ((s->esi_length && !inventory_children(p,index,s)) ||
@@ -220,6 +221,7 @@ int delivery_inventory_context(const struct delivery_public_inventory *p, double
             !delivery_selection_digest(s->esi,s->esi_length,esi) ||
             !inventory_text(&f,s->generation) || !inventory_text(&f,s->representation) ||
             !inventory_text(&f,s->authority) || !inventory_text(&f,s->encoding) ||
+            !inventory_text(&f,s->selected_host) || !inventory_text(&f,s->selected_url) ||
             !inventory_text(&f,body) || !inventory_text(&f,esi) ||
             !inventory_number(&f,s->gzip_start) || !inventory_number(&f,s->gzip_last) ||
             !inventory_number(&f,s->gzip_stop)) goto done;

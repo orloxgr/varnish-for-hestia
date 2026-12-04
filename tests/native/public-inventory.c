@@ -28,6 +28,7 @@ static struct delivery_inventory_source *source(const char *body, const unsigned
     s->release = release_pin; s->body_length = strlen(body); s->body = copy(body,s->body_length);
     s->esi = copy(esi,n); s->esi_length = n;
     s->encoding = copy("identity",9); s->deadline = 100;
+    s->selected_host = copy("example.test",13); s->selected_url = copy("/",2);
     memset(s->generation,'a'+generation,64); memset(s->representation,'b',64); memset(s->authority,'c',64);
     return s;
 }

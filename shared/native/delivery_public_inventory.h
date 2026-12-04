@@ -20,6 +20,7 @@ struct delivery_inventory_source {
     size_t body_length, esi_length;
     char generation[65], representation[65], authority[65];
     char *encoding;
+    char *selected_host, *selected_url; /* actual post-receive selection, not include identity */
     double deadline;
     struct delivery_inventory_extent *extents;
     size_t extent_count;

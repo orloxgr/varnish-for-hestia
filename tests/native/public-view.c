@@ -21,6 +21,7 @@ static struct delivery_inventory_source *source(const void *body, size_t length,
     s->body = copy(body,length); s->body_length = length;
     s->esi = copy(esi,esi_length); s->esi_length = esi_length;
     s->encoding = copy(encoding,strlen(encoding)+1); s->deadline = 100;
+    s->selected_host = copy("example.test",13); s->selected_url = copy("/",2);
     memset(s->generation,'a',64); memset(s->representation,'b',64); memset(s->authority,'c',64);
     return s;
 }
