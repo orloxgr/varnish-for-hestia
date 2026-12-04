@@ -74,8 +74,13 @@ record is rekeyed or vetoed by the dormant inventory.
 The decoder follows the pinned engine's [ESI vector opcodes](https://github.com/varnish/varnish/blob/ffd36e9db9a1ec2bf6637deda180a87d40a13d0f/bin/vinyld/cache/cache_esi.h)
 and [native delivery order](https://github.com/varnish/varnish/blob/ffd36e9db9a1ec2bf6637deda180a87d40a13d0f/bin/vinyld/cache/cache_esi_deliver.c).
 Storage offsets are explicitly not proposed HTML projection spans: gzip vector
-positions address compressed storage. Decoding the selected representation and
-mapping authored source spans require their own exact ownership contract. An
+positions address compressed storage. The internal `delivery_public_view.c`
+component now decodes identity/gzip bytes and maps actual native run boundaries
+to decoded authored-byte coordinates. It validates complete gzip termination,
+CRC/ISIZE and each native verbatim run's declared decoded length and CRC. It
+keeps opaque native generation separate from decoded body/extent hashes and
+ordered zero-width insertion events. No tags are parsed or reconstructed.
+An application handoff still requires its own agreed ownership contract. An
 inline script can cross a private nonce boundary; no assumption is made that a
 JavaScript record or family fits in one source unit. Future logical composition
 must map ordered, possibly multi-unit spans to those original bytes.
@@ -104,7 +109,7 @@ may defer and merge skipped runs. Original markup still existing is not proof
 that a particular run belongs exclusively to a particular include. Preserve
 ordered zero-width insertion events separately from actual native skip extents;
 do not reconstruct tags from URLs or split merged spans by guesswork. Gzip
-storage positions still need proven decoded-byte mapping before application use.
+storage positions themselves must never be supplied as application coordinates.
 
 The observed repeated includes in this encoding fixture had different storage
 cursors. An initial assertion that they must share a cursor was incorrect and
@@ -139,3 +144,15 @@ owned managers and processes terminated and disposable files were exported then
 removed. Installed services, panel and production configuration stayed unchanged.
 An initial SDK signature failure and an initially uncompressed gzip fixture
 were retained separately; neither is counted as a passing native case.
+
+The decoded-view component subsequently passed two real native encoding cases:
+its C-decoded body equaled the original bytes in both identity and gzip, and the
+same three decoded event coordinates were recovered across the two different
+storage representations. Separate cases changed a copy's gzip trailer CRC and
+truncated a copy's trailer; both refused a view and left the selected original
+response unchanged. Two portable real-C cases cover exact identity omission
+hashes/events and standard gzip decoding with CRC/truncation rejection. The
+complete uninstrumented module compiled against the supported SDK as well.
+These establish internal decoded transport coordinates for the exercised native
+filter chains, not application authorization, a plan/readback wire contract,
+canonical child dispatch or cold single-render delivery.
