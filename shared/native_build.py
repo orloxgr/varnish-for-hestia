@@ -72,7 +72,7 @@ def build():
         raise RuntimeError('Install the development package matching the native Varnish engine')
     inputs = {name:(source/name).read_bytes() for name in
               ('cookie_handoff.c','cookie_handoff.vcc','delivery_continuation.c','parallel_esi.c',
-               'delivery_envelope.c','delivery_envelope.h','delivery_selection.c','delivery_guest_composition.c','delivery_public_seed_wire.c','delivery_public_seed_runtime.c',
+               'delivery_envelope.c','delivery_envelope.h','delivery_selection.c','delivery_guest_composition.c','delivery_public_seed_wire.c','delivery_public_seed_runtime.c','delivery_source_retention.c',
                'public_selection_registry.c','selection_digest.c','delivery_snapshot_backend.c','delivery_reuse.c','delivery_request_stash.c',
                'delivery_reuse_inputs.c','delivery_reuse_inputs.h','reuse_authority.c',
                'delivery_mutation_wire.c','delivery_mutation_wire.h','delivery_public_projection_wire.c','mutation_backend.c',
@@ -112,7 +112,7 @@ def build():
             (folder/'cookie_handoff.c').write_bytes(inputs['cookie_handoff.c'])
             (folder/'delivery_continuation.c').write_bytes(inputs['delivery_continuation.c'])
             (folder/'parallel_esi.c').write_bytes(inputs['parallel_esi.c'])
-            for name in ('delivery_envelope.c','delivery_envelope.h','delivery_selection.c','delivery_guest_composition.c','delivery_public_seed_wire.c','delivery_public_seed_runtime.c',
+            for name in ('delivery_envelope.c','delivery_envelope.h','delivery_selection.c','delivery_guest_composition.c','delivery_public_seed_wire.c','delivery_public_seed_runtime.c','delivery_source_retention.c',
                          'public_selection_registry.c','selection_digest.c','delivery_snapshot_backend.c','delivery_reuse.c','delivery_request_stash.c',
                          'delivery_reuse_inputs.c','delivery_reuse_inputs.h','reuse_authority.c',
                          'delivery_mutation_wire.c','delivery_mutation_wire.h','delivery_public_projection_wire.c','mutation_backend.c',

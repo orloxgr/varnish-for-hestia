@@ -133,6 +133,12 @@ int delivery_personal_selection_parse(const char *body, size_t length,
     const char *guest_policy, const char *epoch, const char *scope,
     struct delivery_public_selection **selected, struct delivery_public_selection **guest,
     struct delivery_private_document **document, const char **reason, unsigned public_esi);
+int delivery_personal_selection_parse_retained(const char *body, size_t length,
+    const char *request_id, const char *original_url, const char *policy, const char *wordpress_policy,
+    const char *guest_policy, const char *epoch, const char *scope,
+    struct delivery_public_selection **selected, struct delivery_public_selection **guest,
+    struct delivery_private_document **document, const char **reason, unsigned public_esi,
+    struct delivery_public_selection **source, unsigned source_retention);
 
 void delivery_selection_free(struct delivery_public_selection *selection);
 /* Ordered action TAB kind TAB literal-name LF, from the effective resolver. */

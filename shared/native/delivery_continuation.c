@@ -172,6 +172,15 @@ struct public_seed_context {
     struct delivery_fragment_failure *failed;
     size_t index;
 };
+
+/* A publication side effect, not another renderer or a private reuse grant. */
+struct source_retention {
+    struct delivery_public_selection *source;
+    uint64_t declaration_identity, revision;
+    char epoch[65], receipt[65];
+    double deadline;
+    unsigned phase, guest_disabled, restart, stored;
+};
 static void delivery_reuse_release(VRT_CTX, struct delivery_reuse_plan *);
 struct continuation {
     struct task association; /* only its owner slot is used */
@@ -249,7 +258,19 @@ struct continuation {
     struct fields *document_headers;
     struct public_seed_context *public_seed;
     unsigned public_seed_retried;
+    struct source_retention *source_retention;
 };
+static int source_retention_capture(VRT_CTX, struct continuation *);
+static int source_retention_current(const struct continuation *);
+static int source_retention_begin(VRT_CTX, struct continuation *);
+static int source_retention_finish(VRT_CTX, struct continuation *);
+static int source_retention_resume(VRT_CTX, struct continuation *);
+static int source_retention_backend(VRT_CTX, struct continuation *, struct task *);
+static void source_retention_free(struct continuation *);
+static void source_retention_response(VRT_CTX);
+static int source_retention_filling(const struct continuation *d) {
+    return d && d->source_retention && d->source_retention->phase == 2;
+}
 static int public_seed_capture(VRT_CTX, struct continuation *);
 static int public_seed_accept(VRT_CTX, struct continuation *, struct delivery_public_selection *);
 static void public_seed_free(struct continuation *);
@@ -367,6 +388,7 @@ static void delivery_fini(VRT_CTX, void *value) {
     unsigned i;
     /* The table lock excludes an aborting backend filter before freeing d. */
     close_owner(&d->association);
+    source_retention_free(d);
     public_seed_free(d);
     delivery_reuse_release(ctx,d->reuse_plan);
     delivery_reuse_candidate_free(d->reuse_candidate); free(d->reuse_scope);
@@ -800,6 +822,8 @@ VCL_INT vmod_delivery_recv(VRT_CTX, struct vmod_priv *priv) {
     const char *url;
     unsigned i;
     if (!d) return 0;
+    if (!ctx->req->esi_level && d->source_retention && d->source_retention->phase == 3 &&
+        !source_retention_resume(ctx,d)) return -1;
     if (!ctx->req->esi_level && d->public_seed && d->public_seed->phase > PS_IDLE && d->public_seed->phase < PS_DONE) {
         int seed = public_seed_recv(ctx,d);
         if (seed != 4) return seed;
@@ -874,13 +898,15 @@ VCL_INT vmod_delivery_recv(VRT_CTX, struct vmod_priv *priv) {
     if (d->phase == D_RETURN && ctx->req->restarts == (d->public_seed && d->public_seed->return_restart ?
             d->public_seed->return_restart : d->restart+(d->selection_entry ? 1 : 2))) {
         struct guest_request *g = guest_context(ctx);
+        if (source_retention_begin(ctx,d)) return 0;
         if (g) g->filling = 0;
         /* A verified reselection or a cold projected selection already owns
          * the current publication. Fill its authenticated snapshot directly:
          * an older ordinary parent may still exist after a guest MISS or
          * guest decline, and looking it up spends another recovery restart.
          * Pre-lookup variant selections retain their ordinary HIT lookup. */
-        if ((d->reselect_attempted || (d->cold_entry && d->source_projected && d->snapshot_ready)) &&
+        if (!(d->source_retention && d->source_retention->stored && !d->guest_complete) &&
+            (d->reselect_attempted || (d->cold_entry && d->source_projected && d->snapshot_ready)) &&
             d->selection_entry && d->recovery_ready && !d->recovery_sent && !d->failed)
             VRT_l_req_hash_always_miss(ctx,1);
         d->phase = D_READY;
@@ -925,6 +951,8 @@ VCL_BOOL vmod_delivery_resume_authorized(VRT_CTX, struct vmod_priv *priv, VCL_ST
     method = ctx->http_req->hd[HTTP_HDR_METHOD].b;
     pthread_mutex_lock(&lock);
     phase = (d->phase == D_RESELECT_QUEUED && d->reselect_attempted && ctx->req->restarts == d->restart+2) ||
+        (d->source_retention && d->source_retention->phase == 3 &&
+            ctx->req->restarts == d->source_retention->restart+1) ||
         (d->phase == D_SOURCE_PERSONAL_QUEUED && ctx->req->restarts == d->restart+1) ||
         (d->phase == D_QUEUED && ctx->req->restarts == d->restart+1) ||
         (d->phase == D_RETURN && ctx->req->restarts == d->restart+(d->selection_entry ? 1 : 2)) ||
@@ -994,6 +1022,10 @@ VCL_VOID vmod_cookie_variation_headers(VRT_CTX, VCL_STRING value, VCL_BOOL norma
 
 VCL_BOOL vmod_delivery_recover(VRT_CTX, struct vmod_priv *priv) {
     struct continuation *d = priv->priv;
+    if (!ctx->req->esi_level && source_retention_filling(d)) {
+        http_ForceHeader(ctx->http_req,h_key,d->request_id);
+        return !WS_Overflowed(ctx->ws);
+    }
     if (!d || ctx->req->esi_level != 0 || !d->recovery_ready || d->recovery_sent ||
         (d->phase != D_READY && d->phase != D_RECOVERY)) return 0;
     /* Capability is confirmed by the authenticated prepare response, not a
@@ -1077,6 +1109,10 @@ VCL_BOOL vmod_delivery_backend(VRT_CTX, struct vmod_priv *priv) {
     if (!task || !task->key) return 0;
     pthread_mutex_lock(&lock);
     entry = delivery_entry(task->key); d = entry ? entry->delivery : NULL;
+    if (source_retention_filling(d)) {
+        int retained = source_retention_backend(ctx,d,task);
+        pthread_mutex_unlock(&lock); return retained;
+    }
     if (d) {
         delivery_prepare_backend_scratch(ctx,d);
         compact = delivery_compact_backend_locked(d);
@@ -1138,6 +1174,8 @@ VCL_BOOL vmod_delivery_backend(VRT_CTX, struct vmod_priv *priv) {
                 http_ForceHeader(ctx->http_bereq,h_inline_version,
                     d->inline_requested == INLINE_ORIGINAL_COOKIE ? "2" : "1");
             else http_Unset(ctx->http_bereq,h_inline_version);
+            if (d->inline_requested && d->source_stage == SOURCE_RESOLVER && d->source_retention)
+                http_ForceHeader(ctx->http_bereq,HDR("X-UltraCache-Delivery-Source-Retention-Version"),"1");
             if (d->source_projected && d->phase == D_PREPARE) {
                 delivery_backend_version(ctx,HDR("X-UltraCache-Delivery-Public-Source-Projection-Version"),compact,&features);
                 if (d->projection_header && !d->source_declined && d->source_stage != SOURCE_RESOLVER)
@@ -1457,6 +1495,7 @@ VCL_INT vmod_delivery_deliver(VRT_CTX, struct vmod_priv *priv, VCL_STRING target
     struct continuation *d = priv->priv;
     unsigned i;
     if (ctx->req->esi_level > 0) return 0;
+    if (source_retention_filling(d)) return source_retention_finish(ctx,d);
     if (!d) {
         int seed = public_seed_hot(ctx,priv);
         if (seed) return seed;
@@ -1826,3 +1865,4 @@ int vmod_delivery_event(VRT_CTX, struct vmod_priv *priv, enum vcl_event_e event)
 #include "delivery_fragments_runtime.c"
 #include "delivery_fragments_reuse.c"
 #include "delivery_public_seed_runtime.c"
+#include "delivery_source_retention.c"

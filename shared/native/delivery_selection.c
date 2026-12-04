@@ -869,7 +869,8 @@ done:
 static int personal_selection_payload(struct reader *r, const char *policy, const char *wordpress_policy,
     const char *guest_policy, const char *epoch, const char *scope,
     struct delivery_public_selection **selected, struct delivery_public_selection **guest,
-    struct delivery_private_document **document, const char **reason, unsigned public_esi) {
+    struct delivery_private_document **document, const char **reason, unsigned public_esi,
+    struct delivery_public_selection **source, unsigned source_retention) {
     unsigned seen = 0;
     if (!take(r,'{')) return 0;
     for (;;) {
@@ -880,11 +881,14 @@ static int personal_selection_payload(struct reader *r, const char *policy, cons
         else if (equal(key,"guestPublic")) bit = 2;
         else if (public_esi && equal(key,"guestComposition")) bit = 4;
         else if (equal(key,"privateDocument")) bit = 8;
+        else if (source_retention && equal(key,"sourcePublic")) bit = 16;
         else return 0;
         if (seen&bit) return 0;
         seen |= bit;
         if (bit == 1) {
             if (!selected_public(r,policy,wordpress_policy,selected,0,1,reason)) return 0;
+        } else if (bit == 16) {
+            if (!selected_public(r,policy,wordpress_policy,source,1,1,reason)) return 0;
         } else if (bit == 2 || bit == 4) {
             if (*guest || !guest_public_mode(r,policy,wordpress_policy,guest_policy,epoch,scope,guest,reason,bit == 4)) return 0;
         } else if (!private_document_type(r,document,0)) return 0;
@@ -892,24 +896,32 @@ static int personal_selection_payload(struct reader *r, const char *policy, cons
         if (!take(r,',')) return 0;
     }
     if (seen == 8) return 1;
-    if (seen != 1 && seen != 3 && seen != 5) return selection_reject(reason,"personal-alternatives");
+    if ((seen & ~16u) != 1 && (seen & ~16u) != 3 && (seen & ~16u) != 5)
+        return selection_reject(reason,"personal-alternatives");
+    if (*source && (!delivery_public_projection_equal((*selected)->resolved,(*source)->resolved) ||
+        strcmp((*selected)->manifest,(*source)->manifest) ||
+        strcmp((*selected)->parent->generation,(*source)->parent->generation) ||
+        (*selected)->occurrences != (*source)->occurrences ||
+        (*selected)->cookie_delivery != (*source)->cookie_delivery))
+        return selection_reject(reason,"personal-retained-source-binding");
     if (*guest && (!delivery_public_projection_equal((*selected)->resolved,(*guest)->resolved) ||
         strcmp((*selected)->manifest,(*guest)->guest_source_manifest) ||
         strcmp((*selected)->parent->generation,(*guest)->guest_source_generation)))
         return selection_reject(reason,"personal-source-binding");
     return 1;
 }
-int delivery_personal_selection_parse(const char *body, size_t length,
+int delivery_personal_selection_parse_retained(const char *body, size_t length,
     const char *request_id, const char *original_url, const char *policy, const char *wordpress_policy,
     const char *guest_policy, const char *epoch, const char *scope,
     struct delivery_public_selection **selected, struct delivery_public_selection **guest,
-    struct delivery_private_document **document, const char **reason, unsigned public_esi) {
+    struct delivery_private_document **document, const char **reason, unsigned public_esi,
+    struct delivery_public_selection **source, unsigned source_retention) {
     struct reader r;
     unsigned seen = 0;
     int ok = 0;
     if (reason) *reason = NULL;
-    if (!selected || !guest || !document) return selection_reject(reason,"personal-input");
-    *selected = NULL; *guest = NULL; *document = NULL;
+    if (!selected || !guest || !document || !source) return selection_reject(reason,"personal-input");
+    *selected = NULL; *guest = NULL; *document = NULL; *source = NULL;
     if (!body || !length || length == SIZE_MAX || !request_id || !original_url || !policy ||
         !wordpress_policy || !guest_policy || !epoch || !delivery_selection_scope_valid(scope))
         return selection_reject(reason,"personal-input");
@@ -935,7 +947,7 @@ int delivery_personal_selection_parse(const char *body, size_t length,
                 selection_reject(reason,bit == 2 ? "personal-request-binding" : "personal-url-binding"); goto done;
             }
         } else if (!personal_selection_payload(&r,policy,wordpress_policy,guest_policy,epoch,scope,
-            selected,guest,document,reason,public_esi)) goto done;
+            selected,guest,document,reason,public_esi,source,source_retention)) goto done;
         if (take(&r,'}')) break;
         if (!take(&r,',')) goto done;
     }
@@ -946,9 +958,20 @@ done:
         selection_reject(reason,"personal-grammar");
         delivery_selection_free(*selected); *selected = NULL;
         delivery_selection_free(*guest); *guest = NULL;
+        delivery_selection_free(*source); *source = NULL;
         delivery_private_document_free(*document); *document = NULL;
     }
     return ok;
+}
+
+int delivery_personal_selection_parse(const char *body, size_t length,
+    const char *request_id, const char *original_url, const char *policy, const char *wordpress_policy,
+    const char *guest_policy, const char *epoch, const char *scope,
+    struct delivery_public_selection **selected, struct delivery_public_selection **guest,
+    struct delivery_private_document **document, const char **reason, unsigned public_esi) {
+    struct delivery_public_selection *source = NULL;
+    return delivery_personal_selection_parse_retained(body,length,request_id,original_url,policy,wordpress_policy,
+        guest_policy,epoch,scope,selected,guest,document,reason,public_esi,&source,0);
 }
 
 int delivery_inline_selection_parse(const char *body, size_t length,

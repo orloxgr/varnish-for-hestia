@@ -195,6 +195,7 @@ static int public_seed_restart_current(VRT_CTX, struct continuation *d) {
     if (d->public_seed_retried || !g || !d->selection_rules || ctx->req->restarts > UINT_MAX-4 ||
         !delivery_request_restarts(ctx,ctx->req->restarts+4) || !delivery_restore(ctx,d))
         return -2; /* explicit state conflict, never an empty success */
+    source_retention_free(d);
     pthread_mutex_lock(&lock);
     retain_projection = d->projection && d->projection_header && d->source_cookie &&
         d->lookup_variant && !d->source_unstable && public_seed_authority_current(d);
@@ -259,6 +260,7 @@ static int public_seed_restart_current(VRT_CTX, struct continuation *d) {
         d->inline_requested = INLINE_NONE;
     d->inline_declaration_identity = d->inline_requested == INLINE_ORIGINAL_COOKIE
         ? d->public_seed->declaration_identity : 0;
+    if (d->inline_requested && !source_retention_capture(ctx,d)) return -1;
     d->restart = ctx->req->restarts; d->phase = D_SOURCE_PERSONAL_QUEUED;
     VRT_l_req_hash_always_miss(ctx,0); VRT_l_req_hash_ignore_busy(ctx,0);
     VSLb(ctx->vsl,SLT_VCL_Log,"UltraCache public seed state conflict: %s",
@@ -486,6 +488,8 @@ VCL_INT vmod_public_seed_deliver(VRT_CTX, struct vmod_priv *priv) {
     struct public_seed_context *s = d ? d->public_seed : NULL;
     const char *uri = ctx->http_req->hd[HTTP_HDR_URL].b;
     int current;
+    /* Commit before scp_deliver strips internal publication receipts. */
+    if (!ctx->req->esi_level && source_retention_filling(d)) return source_retention_finish(ctx,d);
     if (!s || ctx->req->esi_level || (s->phase != PS_PROBE && s->phase != PS_FILL && s->phase != PS_BATCH)) return 0;
     if (d->failed || ctx->req->restarts != s->expected_restart ||
         !delivery_header_equals(ctx->http_req,H_Host,d->host) || strcmp(ctx->http_req->hd[HTTP_HDR_METHOD].b,"GET")) return -1;
@@ -556,7 +560,7 @@ VCL_BOOL vmod_public_seed_hit(VRT_CTX, VCL_STRING site, VCL_STRING host, VCL_STR
     /* A mixed parent produced while ON cannot freeze expanded private output
      * after OFF. Only positive canonical pure-parent evidence permits reuse.
      * This is a new lookup, not retirement of an already selected response. */
-    if (valid && owner && owner->fragment_cache_disabled && !r->pure_parent) valid = 0;
+    if (valid && owner && owner->fragment_cache_disabled && !r->pure_parent && !r->raw_source) valid = 0;
     pthread_mutex_unlock(&lock);
 #ifdef UC_NATIVE_PRIVATE_REUSE
     /* Expire only this revoked object, never all Vary siblings/the hash head.

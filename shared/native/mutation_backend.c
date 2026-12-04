@@ -85,7 +85,8 @@ VCL_BOOL vmod_mutation_backend_start(VRT_CTX, struct vmod_priv *priv, VCL_STRING
         /* Native-owned publication-only recovery and prepared private virtual
          * sources do not execute an application/provider. Client headers alone
          * cannot enter either phase or create a skip grant. */
-        if (delivery && (delivery->phase == D_RECOVERY || delivery->phase == D_FINALIZE ||
+        if (delivery && (source_retention_filling(delivery) ||
+            delivery->phase == D_RECOVERY || delivery->phase == D_FINALIZE ||
             (delivery->fragment_batch && fragment_source_owned(delivery,url,fragment ? fragment->cache_key : NULL)) ||
             (delivery->phase == D_DELIVERED && fragment && fragment->cache_key && fragment->cache_ttl))) goto done;
     }
