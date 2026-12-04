@@ -489,7 +489,7 @@ VCL_INT vmod_public_seed_deliver(VRT_CTX, struct vmod_priv *priv) {
     struct public_seed_context *s = d ? d->public_seed : NULL;
     const char *uri = ctx->http_req->hd[HTTP_HDR_URL].b;
     int current;
-    if (inventory_probe_deliver(ctx) || inventory_fetch_deliver(ctx)) return 0;
+    if (inventory_probe_deliver(ctx) || inventory_fetch_deliver(ctx) || copy_encode_deliver(ctx)) return 0;
     /* Commit before scp_deliver strips internal publication receipts. */
     if (!ctx->req->esi_level && source_retention_filling(d)) return source_retention_finish(ctx,d);
     if (!s || ctx->req->esi_level || (s->phase != PS_PROBE && s->phase != PS_FILL && s->phase != PS_BATCH)) return 0;

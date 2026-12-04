@@ -106,6 +106,8 @@ static const struct vfp delivery_snapshot_source = {
 };
 
 static int delivery_snapshot_gethdrs(VRT_CTX, VCL_BACKEND backend) {
+    int encoded = copy_encode_gethdrs(ctx,backend);
+    if (encoded != -2) return encoded;
     struct vmod_priv *priv = VRT_priv_task_get(ctx,&private_filter_task_token);
     struct handoff *entry;
     struct continuation *d;
@@ -315,6 +317,8 @@ VCL_BACKEND vmod_public_seed_backend(VRT_CTX, struct vmod_priv *task_priv, struc
     const struct delivery_fragment *f;
     int valid;
     if (!task || !task->key || !module) return NULL;
+    VCL_BACKEND encoded = copy_encode_backend_source(ctx,task,module->backend);
+    if (encoded) return encoded;
     pthread_mutex_lock(&lock);
     entry = delivery_entry(task->key);
     f = entry ? public_seed_named(entry->delivery,ctx->http_bereq->hd[HTTP_HDR_URL].b) : NULL;
@@ -331,6 +335,7 @@ VCL_BOOL vmod_public_seed_response(VRT_CTX) {
     const struct delivery_fragment *f;
     double remaining;
     int valid;
+    if (copy_encode_response(ctx)) return 0;
     source_retention_response(ctx);
     if (!priv || !priv->priv) return 0;
     pthread_mutex_lock(&lock);

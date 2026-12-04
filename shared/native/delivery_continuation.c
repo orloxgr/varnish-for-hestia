@@ -30,8 +30,17 @@ static void inventory_fetch_results_free(struct inventory_fetch_result *);
 struct delivery_copy_state;
 static void delivery_copy_state_free(struct delivery_copy_state *);
 static int delivery_copy_active(VRT_CTX);
+static int copy_encode_active(VRT_CTX);
+static int copy_encode_recv(VRT_CTX);
+static int copy_encode_deliver(VRT_CTX);
+static int copy_encode_backend_locked(VRT_CTX, struct continuation *, struct task *);
+static VCL_BACKEND copy_encode_backend_source(VRT_CTX, struct task *, VCL_BACKEND);
+static int copy_encode_gethdrs(VRT_CTX, VCL_BACKEND);
+static int copy_encode_response(VRT_CTX);
 #ifdef UC_NATIVE_PUBLIC_PROBE
+static int copy_negotiation_current(VRT_CTX, const struct delivery_copy_state *);
 static const struct vdp delivery_copy_filter;
+static const struct vfp delivery_copy_source;
 #endif
 struct guest_request {
     unsigned captured, eligible, disabled, public_esi;
@@ -853,6 +862,8 @@ VCL_INT vmod_delivery_recv(VRT_CTX, struct vmod_priv *priv) {
     struct continuation *d = priv->priv;
     const char *url;
     unsigned i;
+    int encoding = copy_encode_recv(ctx);
+    if (encoding) return encoding;
     if (inventory_probe_ingress(ctx) || inventory_fetch_active(ctx)) return 0;
     if (!d) return 0;
     if (!ctx->req->esi_level && d->source_retention && d->source_retention->phase == 3 &&
@@ -1143,6 +1154,7 @@ VCL_BOOL vmod_delivery_backend(VRT_CTX, struct vmod_priv *priv) {
     if (!task || !task->key) return 0;
     pthread_mutex_lock(&lock);
     entry = delivery_entry(task->key); d = entry ? entry->delivery : NULL;
+    if (copy_encode_backend_locked(ctx,d,task)) { pthread_mutex_unlock(&lock); return 0; }
     if (source_retention_filling(d)) {
         int retained = source_retention_backend(ctx,d,task);
         pthread_mutex_unlock(&lock); return retained;
@@ -1891,9 +1903,16 @@ int vmod_delivery_event(VRT_CTX, struct vmod_priv *priv, enum vcl_event_e event)
             delivery_snapshot_unload(ctx,priv); VRT_RemoveFilter(ctx,&delivery_filter,NULL);
             VRT_fail(ctx,"COPY output filter registration failed"); return -1;
         }
+        error = VRT_AddFilter(ctx,&delivery_copy_source,NULL);
+        if (error) {
+            VRT_RemoveFilter(ctx,NULL,&delivery_copy_filter); public_selection_vcl_event(VCL_EVENT_DISCARD);
+            delivery_snapshot_unload(ctx,priv); VRT_RemoveFilter(ctx,&delivery_filter,NULL);
+            VRT_fail(ctx,"COPY virtual source registration failed"); return -1;
+        }
 #endif
     } else if (event == VCL_EVENT_DISCARD) {
 #ifdef UC_NATIVE_PUBLIC_PROBE
+        VRT_RemoveFilter(ctx,&delivery_copy_source,NULL);
         VRT_RemoveFilter(ctx,NULL,&delivery_copy_filter);
 #endif
         public_selection_vcl_event(event);
@@ -1916,3 +1935,4 @@ int vmod_delivery_event(VRT_CTX, struct vmod_priv *priv, enum vcl_event_e event)
 #include "delivery_public_manifest.c"
 #include "delivery_public_fetch.c"
 #include "delivery_copy_runtime.c"
+#include "delivery_copy_encoding.c"

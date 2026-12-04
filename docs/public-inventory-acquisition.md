@@ -142,8 +142,9 @@ stream; it must not patch a cached object's old ESI offsets or publish private
 expanded bytes. Parent header/cookie decisions and final negotiated encoding
 must be settled before transmit; a body filter cannot discover issuer fields
 after the HTTP transport has written headers. An internal
-[identity COPY prototype](expanded-copy-prototype.md) supplies a separate output
-component. Application readback, complete representation support and production
+[negotiated COPY prototype](expanded-copy-prototype.md) supplies a separate output
+component with identity and a request-owned native gzip stage. Application
+readback, complete representation support and production
 original-delivery integration remain unfinished.
 Original-render execution facts must be bound to the actual source bytes;
 another prepare-time application registry cannot fill gaps in cached sources.

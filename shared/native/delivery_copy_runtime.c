@@ -16,6 +16,13 @@ struct delivery_copy_state {
     struct req *request;
     char *cookie;
     char policy[65];
+    char *raw_encoding, *working_encoding;
+    char raw_encoding_hash[65];
+    unsigned negotiated, gzip_output, encoding_attempted, encoding_inflight, virtual_fetches, source_complete, encoded_complete;
+    unsigned char *encoded_body;
+    size_t encoded_length;
+    char encoded_sha256[65], encode_receipt[65];
+    VCL_BACKEND encode_backend;
     unsigned restart, installed, initialized, emitted, ended;
 };
 static const char delivery_copy_token;
@@ -23,7 +30,8 @@ static void delivery_copy_state_free(struct delivery_copy_state *s) {
     size_t i;
     if (!s) return;
     for (i = 0; i < s->binding_count; ++i) delivery_public_view_free(s->bindings[i].view);
-    free(s->bindings); free(s->cookie); delivery_copy_free(s->program); free(s);
+    free(s->bindings); free(s->cookie); free(s->raw_encoding); free(s->working_encoding); free(s->encoded_body);
+    delivery_copy_free(s->program); free(s);
 }
 static int delivery_copy_active(VRT_CTX) {
     const struct vmod_priv *priv = VRT_priv_top_get(ctx,&delivery_copy_token);
@@ -119,6 +127,10 @@ static int delivery_copy_current(VRT_CTX, struct continuation *d) {
     http_GetHdr(ctx->http_req,H_Cookie,&cookie);
     if (s->installed && (s->request != ctx->req || s->restart != ctx->req->restarts ||
         (s->cookie && cookie ? strcmp(s->cookie,cookie) : s->cookie != cookie))) return 0;
+    if (s->negotiated && !copy_negotiation_current(ctx,s)) return 0;
+    if (s->gzip_output && (s->installed || s->encoded_complete) &&
+        (!s->encoded_complete || !delivery_selection_digest(s->encoded_body,s->encoded_length,sha256) ||
+         strcmp(sha256,s->encoded_sha256))) return 0;
     for (i = 0; i < s->binding_count; ++i) {
         const struct delivery_copy_unit *u = &s->program->units[i];
         const struct delivery_copy_binding *b = &s->bindings[i];
@@ -173,9 +185,12 @@ static int delivery_copy_headers(VRT_CTX, struct continuation *d) {
     http_Unset(candidate,H_Age);
     http_ForceHeader(candidate,H_Cache_Control,"private, no-store");
     http_ForceHeader(candidate,h_surrogate_control,"no-store");
+    if (d->copy_state->gzip_output) http_ForceHeader(candidate,H_Content_Encoding,"gzip");
+    if (d->copy_state->negotiated) RFC2616_Vary_AE(candidate);
     /* cnt_transmit read the old C-L before filter init. Supply the final value
      * even if its later reuse branch observes equal old/new lengths. */
-    http_PrintfHeader(candidate,"Content-Length: %zu",d->copy_state->program->length);
+    http_PrintfHeader(candidate,"Content-Length: %zu",d->copy_state->gzip_output
+        ? d->copy_state->encoded_length : d->copy_state->program->length);
     if (!copy_occurrence_headers(ctx,d,candidate,0) || WS_Overflowed(ctx->ws) || !delivery_copy_current(ctx,d)) return 0;
     HTTP_Clone(ctx->http_resp,candidate); return 1;
 }
@@ -201,9 +216,10 @@ delivery_copy_init(VRT_CTX, struct vdp_ctx *vdc, void **priv) {
     const char *encoding = NULL;
     http_GetHdr(ctx->http_req,H_Accept_Encoding,&encoding);
     if (!delivery_copy_active(ctx) || d->copy_state->initialized || http_GetStatus(ctx->http_resp) != 200 ||
-        encoding || !delivery_copy_current(ctx,d) || !delivery_copy_headers(ctx,d)) return -1;
+        (!d->copy_state->negotiated && encoding) || !delivery_copy_current(ctx,d) || !delivery_copy_headers(ctx,d)) return -1;
     d->copy_state->initialized = 1;
-    *vdc->clen = (intmax_t)d->copy_state->program->length; *priv = d->copy_state; return 0;
+    *vdc->clen = (intmax_t)(d->copy_state->gzip_output ? d->copy_state->encoded_length : d->copy_state->program->length);
+    *priv = d->copy_state; return 0;
 }
 static int delivery_copy_sink(void *context, const void *body, size_t length) {
     struct vdp_ctx *vdc = context;
@@ -219,7 +235,8 @@ delivery_copy_bytes(struct vdp_ctx *vdc, enum vdp_action action, void **priv, co
     struct delivery_copy_state *s = *priv;
     (void)body; (void)length;
     if (!s->emitted) {
-        if (!delivery_copy_emit(s->program,delivery_copy_sink,vdc)) return -1;
+        if (s->gzip_output ? !delivery_copy_sink(vdc,s->encoded_body,s->encoded_length)
+            : !delivery_copy_emit(s->program,delivery_copy_sink,vdc)) return -1;
         s->emitted = 1;
     }
     if (action == VDP_END && !s->ended) { s->ended = 1; return VDP_bytes(vdc,VDP_END,NULL,0); }
