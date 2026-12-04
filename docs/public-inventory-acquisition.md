@@ -86,6 +86,32 @@ an approximate byte allowance cannot close a source. Zero-length native
 vector runs are rejected. Current authority lookup also rechecks the longest
 application scope for the exact URL, including scopes registered after capture.
 
+## Stored markup versus native insertion events
+
+The reviewed pinned [identity ESI fetch filter](https://github.com/varnish/varnish/blob/ffd36e9db9a1ec2bf6637deda180a87d40a13d0f/bin/vinyld/cache/cache_esi_fetch.c#L268)
+passes its storage buffer through while the parser records ESI metadata. In the
+gzip path the parser sends both skipped and verbatim input bytes through the
+compressor. A separate two-case native encoding cycle confirmed exact original
+authored bytes in the selected identity object and after full decompression of
+the selected `esi_gzip` object. The source contained adjacent repeated includes,
+an omitted script inside `esi:remove`, and a private nonce include inside a
+script. The delivered response omitted the hidden script and composed the nonce.
+
+This does not make an include's original positive-length tag span available in
+the vector. An include opcode carries ordered host/URL data, not a tag length.
+The pinned [include emitter](https://github.com/varnish/varnish/blob/ffd36e9db9a1ec2bf6637deda180a87d40a13d0f/bin/vinyld/cache/cache_esi_parse.c#L476)
+may defer and merge skipped runs. Original markup still existing is not proof
+that a particular run belongs exclusively to a particular include. Preserve
+ordered zero-width insertion events separately from actual native skip extents;
+do not reconstruct tags from URLs or split merged spans by guesswork. Gzip
+storage positions still need proven decoded-byte mapping before application use.
+
+The observed repeated includes in this encoding fixture had different storage
+cursors. An initial assertion that they must share a cursor was incorrect and
+the original failed run was retained. The corrected cycle establishes byte
+retention, ordered events and omission behavior, not same-position occurrences
+or a general authored-span mapping algorithm.
+
 ## Current validation
 
 Two portable real-C cases cover repeated/nested occurrences with reversed
