@@ -70,6 +70,35 @@ different visitor result. If guest proof is absent or unequal, the selected owne
 result completes with zero shared freshness and no extra render. Chronological
 issuer cookies remain attached only to their original visitor.
 
+## First response while application optimization is preparing
+
+The existing `privateDocument` outcome also supports a collector that has already
+rendered the complete original visitor document. The application can keep those
+natural bytes in request-local memory, store its separate isolated source through
+its ordinary collector, and return the natural document to that visitor. Version
+1 uses `inlineSelection.privateDocument`; the original-Cookie version uses
+`personalSelection.privateDocument`. Neither needs an additional native feature
+declaration or a different document schema.
+
+The document object has exactly `status`, `contentType` and `bodyBase64`. Its outer
+request ID and original URL retain their ordinary ownership checks. Preparing
+state belongs in application metadata or an ordinary response header, not an
+extra field in this strict wire object. A private document cannot be combined
+with a public selection in the same response.
+
+Native delivery returns this body directly with private/no-store handling and
+the original owner's fresh headers and cookies. It does not interpret ESI tags
+inside that body or fetch missing parts. The producer must supply complete
+visitor HTML; unresolved includes and empty fragment fallbacks cannot stand in
+for output that was already rendered. A refused application publication must
+also retain a complete visitor response without promoting it into shared cache.
+
+A first-response `PASS` is therefore expected for this outcome. It says nothing
+about whether the application's separate collector publication will later become
+a reusable public source. That requires its own completed publication and normal
+admission checks. The native body handoff alone proves neither successful
+optimization nor a subsequent shared HIT.
+
 ## Fragment retention OFF
 
 Turning fragment retention OFF disables stored child-body reuse. It does not
@@ -96,3 +125,7 @@ preparing-to-finished publication, Shared-cookie guest reuse, actual Shared and
 Variant issuers, and two independent switched-off User Switching owners with
 valid sessions and nonces. These are fixture results, not a latency guarantee for
 every website. The checks do not install the addon or change production services.
+
+The separate [collector native-document qualification](collector-native-document-qualification.md)
+records actual preparing-to-finished publication, native first-response delivery,
+two-visitor Woo/shortcode isolation and complete refused-publication fallback.
