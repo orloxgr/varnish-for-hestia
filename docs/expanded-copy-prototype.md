@@ -302,7 +302,8 @@ call is unchanged; its existing delivery VMOD function receives automatic VCL
 private state for that owned backend. No acceptable supported encoding returns
 HTTP 406. Late source invalidation refuses output without another provider run.
 This gives later optional planner refusal an original-order output path; the
-projection response parser and transformed/derived-unit binding are still absent.
+portable projection grammar/digest component is separate; adopting that response
+and binding transformed/derived units to actual source authority are unfinished.
 
 An uninstrumented full native build exercised this actual control/freeze/bind/
 COPY path with a synthetic signed producer and fragment caching OFF: identity,

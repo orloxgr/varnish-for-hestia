@@ -1,10 +1,12 @@
 # Initial script projection response contract
 
-Status: agreed integration contract, not an implemented/advertised capability.
+Status: agreed integration contract, not an advertised runtime capability.
 The production source-frame/original-order COPY path is described in
-`docs/expanded-copy-prototype.md`. The optional application projection parser,
-derived-unit binding and actual application/native plan transport remain work
-to complete before activation. Basic has no ESI or application dependency.
+`docs/expanded-copy-prototype.md`. A portable C grammar/canonical digest component
+now validates this data, independently of native authority. The projection
+response adoption, live source/derived-unit binding and actual application/native
+plan transport remain work to complete before activation. Basic has no ESI or
+application dependency.
 
 ## Optional original prepare response
 
@@ -44,6 +46,15 @@ output bytes. The entire body hash and selected span hash must match those
 actual bytes. Public spans cannot copy hidden native ESI extents or authored
 include markup. Empty native decoded extents remain part of the frame but
 create no zero-byte output placement.
+
+Portable parsing checks the exact grammar, owned data, canonical base64, UTF-8,
+integer/range arithmetic, canonical derived ordering, private whole-derived
+references/full use and the canonical digest. Independent unchanged application
+vectors verify byte-for-byte canonical framing, including UTF-8 derived bodies
+and references. Parser success does not prove a source frame is current, an
+origin is contiguous, source bytes are visible, or source/final COPY hashes are
+true. The future live binding owner must prove all those facts against actual
+native/public and accepted private rows before any output.
 
 Each derived row has exactly these fields:
 

@@ -1,9 +1,11 @@
 # Internal public source acquisition
 
-Status: internal, dormant acquisition component. No production caller, VCC
-entry, capability advertisement, application handoff, projected private metadata
-or JavaScript projection is implemented by this component. Existing legacy
-private reuse and Basic remain unchanged.
+Status: this document records the internal acquisition primitives and their
+component qualification. The current policy-gated production source readback,
+fresh-prepare integration and original COPY fallback are described in
+[expanded COPY integration](expanded-copy-prototype.md). Acquisition alone adds
+no public VCC entry, global capability, projected private metadata or JavaScript
+projection. Existing legacy private reuse and Basic remain unchanged.
 
 ## Implemented source components
 
