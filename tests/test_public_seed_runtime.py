@@ -7,7 +7,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+import select
 import shutil
+import socket
 import subprocess
 import unittest
 from urllib.parse import parse_qs, urlsplit
@@ -256,7 +259,7 @@ class PublicSeedRuntime(unittest.TestCase):
     def post_commit_storage_retirement(self,kind):
         class RetiredRows(SeedApplication):
             def __init__(self):
-                super().__init__(zero=True,pure=True);self.decline_fast=False;self.on_child=None
+                super().__init__(zero=True,pure=True);self.decline_fast=False
             def __call__(self,path,headers):
                 raw,fields_out=super().__call__(path,headers)
                 if 'ultracache_fragment_delivery=' in path and self.decline_fast:
@@ -264,36 +267,67 @@ class PublicSeedRuntime(unittest.TestCase):
                     value['renderedPublicFragments']=[row for row in value['renderedPublicFragments'] if row['url']!=FAST]
                     value['failedPublicFragments']=[dict(url=FAST,occurrences=1,status=409,code='state-conflict')]
                     raw=json.dumps(value)
-                if path==FAST and self.on_child:
-                    callback,self.on_child=self.on_child,None
-                    callback() # Actual native control after parent selection, before next ESI child.
                 return raw,fields_out
         app=RetiredRows();retired=[]
-        with proxy('ultracache',app,management=True) as get:
-            self.declare(get,caching=False)
-            path='/seed-retention-post-commit-'+kind
-            first=self.response(get,path)
-            self.assertEqual((first[0],first[2]),(200,'<html>[fast-1][slow-1]</html>'))
-            def retire():
-                if kind=='purge':self.ban_host(get)
-                else:self.declare(get,caching=True)
-                retired.append(kind)
-            app.decline_fast=True;app.on_child=retire
-            result=self.response(get,path)
-            # The first failed row took the normal provider path. The second
-            # row was already selected in the same actual parent continuation.
-            self.assertEqual((result[0],result[2]),(200,'<html>[fast-3][slow-2]</html>'))
-            self.assertEqual(retired,[kind]);self.assertEqual(app.normal,[FAST])
-            following=self.response(get,path)
-            self.assertEqual((following[0],following[2]),(200,'<html>[fast-4][slow-3]</html>'))
-            self.assertEqual(app.children,{FAST:4,SLOW:3})
-            self.assertEqual(len(app.calls),2 if kind=='purge' else 1)
-            output=os.environ.get('OWNED_ASSESSMENT_OUTPUT')
-            if output:
-                Path(output,'post-commit-'+kind+'.private.json').write_text(json.dumps(dict(
-                    cold=dict(status=first[0],body=first[2]),selectedParent=dict(status=result[0],body=result[2]),
-                    nextParent=dict(status=following[0],body=following[2]),retirement=retired,
-                    sourceCalls=len(app.calls),batches=len(app.batches),ordinaryChildren=app.normal),indent=2))
+        # Observe the actual selected child's synth boundary. The former origin
+        # callback depended on retrying its already failed provider, which must
+        # no longer happen. The barrier changes no product owner or grant; the
+        # main test actor still performs the real authenticated native control.
+        with socket.socket() as barrier:
+            barrier.bind(('127.0.0.1',0));barrier.listen(1)
+            address='127.0.0.1:'+str(barrier.getsockname()[1])
+            def observation(source):
+                self.assertEqual(source.count('import std;'),1)
+                source=source.replace('import std;','import std;\nimport vtc;')
+                needle='sub vcl_synth {'
+                self.assertEqual(source.count(needle),3)
+                hook=('\n    if (req.esi_level > 0 && req.url == '+json.dumps(FAST)+
+                      ' && req_top.http.X-Owned-Post-Commit == "1") {\n'
+                      '        vtc.barrier_sync('+json.dumps(address)+',0s);\n    }\n')
+                return source.replace(needle,needle+hook,1)
+            with proxy('ultracache',app,management=True,transform=observation) as get:
+                self.post_commit_storage_retirement_at_gate(kind,app,retired,get,barrier)
+
+    def post_commit_storage_retirement_at_gate(self,kind,app,retired,get,barrier):
+        self.declare(get,caching=False)
+        path='/seed-retention-post-commit-'+kind
+        first=self.response(get,path)
+        self.assertEqual((first[0],first[2]),(200,'<html>[fast-1][slow-1]</html>'))
+        def retire():
+            if kind=='purge':self.ban_host(get)
+            else:self.declare(get,caching=True)
+            retired.append(kind)
+        app.decline_fast=True
+        with ThreadPoolExecutor(max_workers=1) as owner:
+            request=owner.submit(get,path,extra={'X-Owned-Post-Commit':'1'})
+            connection=None
+            try:
+                while not request.done():
+                    if select.select([barrier],[],[],.01)[0]:
+                        connection,peer=barrier.accept();self.assertEqual(peer[0],'127.0.0.1');break
+                if connection is None:
+                    request.result();self.fail('Actual child did not reach the post-commit barrier')
+                retire()
+            finally:
+                if connection is not None:connection.close() # vtc barrier releases only on actual EOF.
+            result=request.result()
+        # The exact failed row stays failed. The successful sibling was
+        # already selected by this TOP before the actual storage change.
+        component=('<span role=alert data-ultracache-fragment-http-error=409 '
+                   'data-ultracache-fragment-error-code=state-conflict>'
+                   'Page component unavailable (HTTP 409).</span>')
+        self.assertEqual((result[0],result[2]),(200,'<html>['+component+'][slow-2]</html>'))
+        self.assertEqual(retired,[kind]);self.assertEqual(app.normal,[])
+        following=self.response(get,path)
+        self.assertEqual((following[0],following[2]),(200,'<html>[fast-3][slow-3]</html>'))
+        self.assertEqual(app.children,{FAST:3,SLOW:3})
+        self.assertEqual(len(app.calls),2 if kind=='purge' else 1)
+        output=os.environ.get('OWNED_ASSESSMENT_OUTPUT')
+        if output:
+            Path(output,'post-commit-'+kind+'.private.json').write_text(json.dumps(dict(
+                cold=dict(status=first[0],body=first[2]),selectedParent=dict(status=result[0],body=result[2]),
+                nextParent=dict(status=following[0],body=following[2]),retirement=retired,
+                sourceCalls=len(app.calls),batches=len(app.batches),ordinaryChildren=app.normal),indent=2))
 
     def test_negotiated_bit19_keeps_cold_and_hot_batch_under_existing_header_budget(self):
         from test_backend_mutation_header_budget import FEATURE_HEADERS

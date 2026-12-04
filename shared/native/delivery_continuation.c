@@ -169,6 +169,7 @@ struct public_seed_context {
     struct delivery_fragment_batch *plan;
     struct delivery_fragment_request *probe;
     struct delivery_fragment *rows, *cursor;
+    struct delivery_fragment_failure *failed;
     size_t index;
 };
 static void delivery_reuse_release(VRT_CTX, struct delivery_reuse_plan *);
@@ -259,6 +260,7 @@ static int public_seed_current(const struct continuation *);
 static int public_seed_missing(struct public_seed_context *);
 static int public_seed_batch(VRT_CTX, struct continuation *);
 static const struct delivery_fragment *public_seed_named(const struct continuation *, const char *);
+static const struct delivery_fragment_failure *public_seed_failed_named(const struct continuation *, const char *);
 static int public_seed_source(VRT_CTX, struct continuation *, const struct delivery_fragment *);
 static int public_seed_commit(struct continuation *);
 static int public_seed_restart_current(VRT_CTX, struct continuation *);
@@ -830,6 +832,9 @@ VCL_INT vmod_delivery_recv(VRT_CTX, struct vmod_priv *priv) {
         if (f && !f->cache_ttl && d->phase == D_DELIVERED) return 2;
         if (d->phase != D_DELIVERED) return -1;
         url = ctx->http_req->hd[HTTP_HDR_URL].b;
+        /* This signed batch already attempted the provider. Keep its exact
+         * typed failure in this request, rather than retrying the same child. */
+        if (public_seed_failed_named(d,url)) return 2;
         for (f = d->fragments; f; f = f->next) if (!strcmp(f->url,url)) {
             int caching;
             pthread_mutex_lock(&lock); caching = fragment_cache_allowed_locked(d->site,d->host,url); pthread_mutex_unlock(&lock);
@@ -1750,6 +1755,29 @@ VCL_BOOL vmod_delivery_synth(VRT_CTX, struct vmod_priv *priv) {
     }
     if (!d || ctx->req->esi_level == 0 || d->phase != D_DELIVERED) return 0;
     url = ctx->http_req->hd[HTTP_HDR_URL].b;
+    const struct delivery_fragment_failure *failure = public_seed_failed_named(d,url);
+    if (failure) {
+        /* Status and code came from the authenticated batch's strict codec.
+         * Never include arbitrary error text, source HTML or provider cookies. */
+        const char *component = WS_Printf(ctx->ws,
+            "<span role=alert data-ultracache-fragment-http-error=%u "
+            "data-ultracache-fragment-error-code=%s>"
+            "Page component unavailable (HTTP %u).</span>",
+            failure->status,failure->code,failure->status);
+        if (!component) { VRT_fail(ctx,"Public fragment failure workspace unavailable"); return 1; }
+        http_PutResponse(ctx->http_resp,"HTTP/1.1",(uint16_t)failure->status,
+            http_Status2Reason(failure->status,NULL));
+        http_ForceHeader(ctx->http_resp,H_Cache_Control,"private, no-store");
+        http_ForceHeader(ctx->http_resp,h_surrogate_control,"no-store");
+        http_ForceHeader(ctx->http_resp,H_Content_Type,"text/html; charset=UTF-8");
+        http_ForceHeader(ctx->http_resp,HDR("X-UltraCache-ESI-Error-Contained"),"1");
+        http_ForceHeader(ctx->http_resp,HDR("X-Cache"),"PASS");
+        INIT_OBJ(&body,VRT_BLOB_MAGIC); body.blob = component; body.len = strlen(component);
+        VRT_l_resp_body(ctx,LBODY_SET_BLOB,NULL,&body);
+        VSLb(ctx->vsl,SLT_VCL_Log,"UltraCache retained public fragment failure: status=%u code=%s",
+            failure->status,failure->code);
+        return 1;
+    }
     f = public_seed_named(d,url);
     /* D_DELIVERED already selected these immutable bytes for this TOP owner.
      * Later storage retirement cannot abort that response or authorize another

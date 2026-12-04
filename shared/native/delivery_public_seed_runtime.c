@@ -95,12 +95,22 @@ static void public_seed_free(struct continuation *d) {
     r = public_seed_receipt(d); if (r && !r->state) r->state = 2;
     pthread_mutex_unlock(&lock);
     free(s->scope); free(s->ticket); free(s->operation); free(s->expected_url); free(s->missing);
+    while (s->failed) {
+        struct delivery_fragment_failure *f = s->failed;
+        s->failed = f->next; free(f->url); free(f->code); free(f);
+    }
     delivery_fragment_batch_free(s->plan); delivery_free_fragments(s->rows); free(s); d->public_seed = NULL;
 }
 static const struct delivery_fragment *public_seed_named(const struct continuation *d, const char *url) {
     const struct delivery_fragment *f;
     if (!d || !d->public_seed || !url) return NULL;
     for (f = d->public_seed->rows; f; f = f->next) if (!strcmp(f->url,url)) return f;
+    return NULL;
+}
+static const struct delivery_fragment_failure *public_seed_failed_named(const struct continuation *d, const char *url) {
+    const struct delivery_fragment_failure *f;
+    if (!d || !d->public_seed || !url) return NULL;
+    for (f = d->public_seed->failed; f; f = f->next) if (!strcmp(f->url,url)) return f;
     return NULL;
 }
 static int public_seed_accept(VRT_CTX, struct continuation *d, struct delivery_public_selection *selection) {
@@ -446,11 +456,20 @@ static int public_seed_batch(VRT_CTX, struct continuation *d) {
     const struct reuse_scope *owner;
     size_t length;
     char *route = NULL;
+    int current, configured;
     pthread_mutex_lock(&lock);
     owner = reuse_scope_find(d->site,d->host,s->scope);
-    if (owner && public_seed_current(d) && owner->fragment_route) route = strdup(owner->fragment_route);
+    current = public_seed_current(d);
+    configured = current && owner && owner->fragment_route && *owner->fragment_route;
+    if (configured) route = strdup(owner->fragment_route);
     pthread_mutex_unlock(&lock);
-    if (!route) return public_seed_restart_current(ctx,d);
+    if (!current) return public_seed_restart_current(ctx,d);
+    if (!route) {
+        d->failed = 1; /* vcl_synth may revisit this owner; never retry the allocation there. */
+        VSLb(ctx->vsl,SLT_VCL_Log,"UltraCache public seed batch rejected: %s",
+            configured ? "route-allocation" : "route-unavailable");
+        return -1;
+    }
     length = strlen(route)+strlen(s->ticket)+strlen(s->missing)+80;
     s->operation = malloc(length);
     if (!s->operation) { free(route); return -1; }
@@ -488,10 +507,11 @@ VCL_INT vmod_public_seed_deliver(VRT_CTX, struct vmod_priv *priv) {
         if (strcmp(uri,s->operation) || !d->complete || http_GetStatus(ctx->http_resp) != 200 ||
             !delivery_fragment_envelope_parse_v1(d->body,d->length,d->request_id,s->operation,d->fragment_batch,&results)) return -1;
         s->rows = results->public_rendered; results->public_rendered = NULL;
-        /* Explicit failures retain the ordinary validated child path. They
-         * never become an empty success or a stored error object. */
+        /* Keep an already attempted provider's typed failure for this TOP.
+         * A later ESI child must not execute that same failed render again. */
         for (struct delivery_fragment_failure *f = results->public_failed; f; f = f->next)
             VSLb(ctx->vsl,SLT_VCL_Log,"UltraCache public seed row rejected: status=%u code=%s",f->status,f->code);
+        s->failed = results->public_failed; results->public_failed = NULL;
         delivery_fragment_results_free(results);
         delivery_fragment_batch_free(d->fragment_batch); d->fragment_batch = NULL;
         d->phase = D_RETURN; /* The batch capture ended; fills are virtual bytes, never envelopes. */
