@@ -10,6 +10,7 @@
 #include "delivery_reuse_wire.h"
 #include "delivery_mutation_wire.h"
 #include "delivery_fragments_wire.h"
+#include "delivery_public_inventory.h"
 
 /* Separate top-request eligibility storage does not create a continuation. */
 static const char guest_top_token;
@@ -259,6 +260,9 @@ struct continuation {
     struct public_seed_context *public_seed;
     unsigned public_seed_retried;
     struct source_retention *source_retention;
+    /* Dormant internal acquisition owner; no negotiated protocol or caller yet. */
+    struct delivery_public_inventory *public_inventory;
+    struct worker *inventory_worker; /* refreshed by the current TOP owner */
 };
 static int source_retention_capture(VRT_CTX, struct continuation *);
 static int source_retention_current(const struct continuation *);
@@ -388,6 +392,8 @@ static void delivery_fini(VRT_CTX, void *value) {
     unsigned i;
     /* The table lock excludes an aborting backend filter before freeing d. */
     close_owner(&d->association);
+    d->inventory_worker = ctx->req->wrk;
+    delivery_inventory_free(d->public_inventory);
     source_retention_free(d);
     public_seed_free(d);
     delivery_reuse_release(ctx,d->reuse_plan);
@@ -1866,3 +1872,4 @@ int vmod_delivery_event(VRT_CTX, struct vmod_priv *priv, enum vcl_event_e event)
 #include "delivery_fragments_reuse.c"
 #include "delivery_public_seed_runtime.c"
 #include "delivery_source_retention.c"
+#include "delivery_public_inventory_runtime.c"

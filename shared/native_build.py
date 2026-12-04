@@ -77,7 +77,8 @@ def build():
                'delivery_reuse_inputs.c','delivery_reuse_inputs.h','reuse_authority.c',
                'delivery_mutation_wire.c','delivery_mutation_wire.h','delivery_public_projection_wire.c','mutation_backend.c',
                'delivery_reuse_wire.c','delivery_reuse_wire.h','delivery_reuse_metadata.c','delivery_reuse_runtime.c',
-               'delivery_fragments_wire.c','delivery_fragments_wire.h','delivery_fragments_runtime.c','delivery_fragments_reuse.c')}
+               'delivery_fragments_wire.c','delivery_fragments_wire.h','delivery_fragments_runtime.c','delivery_fragments_reuse.c',
+               'delivery_public_inventory.c','delivery_public_inventory.h','delivery_public_inventory_runtime.c')}
     inputs['abi'] = (include/'vmod_abi.h').read_bytes()
     # The virtual fetch uses the installed internal http_conn layout. Strict
     # VRT ABI alone is insufficient as a build receipt for internal headers.
@@ -117,7 +118,8 @@ def build():
                          'delivery_reuse_inputs.c','delivery_reuse_inputs.h','reuse_authority.c',
                          'delivery_mutation_wire.c','delivery_mutation_wire.h','delivery_public_projection_wire.c','mutation_backend.c',
                'delivery_reuse_wire.c','delivery_reuse_wire.h','delivery_reuse_metadata.c','delivery_reuse_runtime.c',
-               'delivery_fragments_wire.c','delivery_fragments_wire.h','delivery_fragments_runtime.c','delivery_fragments_reuse.c'):
+               'delivery_fragments_wire.c','delivery_fragments_wire.h','delivery_fragments_runtime.c','delivery_fragments_reuse.c',
+               'delivery_public_inventory.c','delivery_public_inventory.h','delivery_public_inventory_runtime.c'):
                 (folder/name).write_bytes(inputs[name])
             # vmodtool hashes directives, not their documentation. Put the
             # source/ABI identity in $Module so a C-only update gets a new DSO
@@ -138,7 +140,7 @@ def build():
                 if private_reuse[5]: (folder/'uc_engine_req_stash.h').write_bytes(private_reuse[5])
             command('python3',tool,'cookie_handoff.vcc',cwd=folder)
             command('cc','-Wall','-Wextra','-Werror','-fPIC','-shared','-pthread',
-                    '-I'+str(include),'-I.',*compression['compileFlags'],'cookie_handoff.c','delivery_envelope.c','vcc_if.c',
+                    '-I'+str(include),'-I.',*compression['compileFlags'],'cookie_handoff.c','delivery_envelope.c','delivery_public_inventory.c','vcc_if.c',
                     '-o','libvmod_cookie_handoff.so','-lm',*compression['linkFlags'],cwd=folder)
             output=folder/'libvmod_cookie_handoff.so'
             metadata={'signature':signature,'library':hashlib.sha256(output.read_bytes()).hexdigest(),'fragmentBatchCompression':compression}
