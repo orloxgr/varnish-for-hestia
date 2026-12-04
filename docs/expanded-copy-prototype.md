@@ -203,13 +203,72 @@ and verified that readback closed on real response headers while the producer
 was still streaming the JSON body. These are synthetic-producer component
 checks, not a WordPress decoder, plan or browser qualification.
 
-Global fragment caching OFF from the first publication remains an explicit
-integration gap. Existing boundary discovery is populated from retained guest
-input declarations; a retained pure raw parent can outlive that evidence when
-the nonempty guest closure is not retained. The control tests exposed this
-before freeze. Supporting this path requires an independently authenticated
-source-manifest descriptor/count declaration from the approved original pure
-source operation, bound to its actual locator and source generation. It must
-not fabricate a reuse recipe/candidate, add cookie inputs or relax the full
-count check. A source-frame-only analysis lease never changes private cache
-permission or grants shared admission.
+## Independent source-manifest authority
+
+Initial global-OFF controls exposed that a retained pure raw parent could
+outlive its guest input declaration. A separate optional `sourceManifest` now
+carries descriptor/count metadata from an approved original pure-source
+operation. Its six fields are version, source generation, exact opaque locator
+digest, canonical row digest, total occurrences and sorted descriptor rows.
+Each row contains only descriptor, URL, provider and occurrences. Descriptor
+identity uses the existing canonical function; source-row framing has its own
+domain. Four independent shared application/native vectors cover empty,
+ordinary, Unicode/query and large-count declarations.
+
+The strict standalone metadata parser rejects unknown fields, duplicates,
+noncanonical row identity/order, duplicate URLs, wrong counts/digests and reuse
+inputs/cache claims. Existing source parser entry points still reject this
+extra field. Explicit versioned source variants permit it, with matching
+generation/locator/count binding. A structurally valid but invalid optional
+attestation is declined while the independently validated source/original
+result remains intact. The optional JSON is parsed from immutable original
+bytes, independently of the decoding scanner's mutable string buffer. Whole
+malformed JSON or conflicting envelope fields still fail normal parsing.
+
+The actual raw-source commit owns an independent metadata copy on its existing
+native fill receipt. Actual selected digest, Vary, stored headers and native
+object generation identify the committed representation. No guest completion,
+cookie inputs, private recipe, body TTL or reuse grant is invented. Allocation
+failure denies only new analysis authority. Registry retirement frees the
+metadata with its receipt; purge revisions, declaration/JavaScript policy,
+scope, native source identity, locator and decoded-body hash remain checked.
+The manifest adapter distinguishes this source-receipt authority from genuine
+reuse discovery, using neutral descriptor rows with the same full occurrence
+checks. Cold public acquisition consumes that neutral owner too.
+
+The append-only source-frame backend feature is bit 21. Compact inputs use the
+existing versioned feature carrier; ordinary inputs use the literal feature
+header. An old application reader must not advertise this extension. An
+actual once-bound prepare may consume readback; protocol support alone does
+not authorize a resolver-only/private-document response to emit source data.
+Parent snapshot recovery carries no source-frame feature.
+
+Actual native component cases with global storage OFF used the source-receipt
+authority without a guest declaration or private reuse recipe, read its frame
+through authenticated control and delivered an original-derived program via
+the existing COPY finalizer with one public-child fetch. Bad optional metadata
+and an injected receipt-allocation refusal withheld frame authority while
+preserving original service once. A real source invalidation revoked readback
+and final output without another render. Earlier failed controls and a native
+authority-kind migration crash were retained separately and corrected; neither
+is counted as passing qualification.
+
+Global-OFF endpoint PASS can precede query scratch materialization. The shared
+UltraCache marker recognizes the same actual endpoint query from the first
+URL query delimiter when scratch is absent, retaining all application
+approval/status/MIME/private guards. This identifies source bytes; PASS still
+forbids shared storage. Basic and cookie/query cache policy are unchanged.
+Two actual PASS cases explicitly entered before query scratch creation: an
+empty preceding query field was recognized, while a second question mark
+inside another value was not treated as the endpoint parameter. Both retained
+PASS behavior without a shared HIT.
+
+The native cases use synthetic producers and private export instrumentation,
+not an actual WordPress producer/decoder/plan. Production source-control
+serialization, the once-owned freeze/caller, private derived-unit binding and
+the full application/native path remain unfinished and unadvertised. A late
+optional planner decline after acquisition also needs an original-order owned
+COPY fallback: ordinary ESI alone can re-fetch uncached public children. No
+second provider execution is an acceptable substitute. A source-frame-only
+analysis lease never changes private cache permission or grants shared
+admission.

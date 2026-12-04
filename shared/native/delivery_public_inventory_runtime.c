@@ -103,6 +103,34 @@ static void inventory_native_hex(struct VSHA256Context *hash, char out[65]) {
     for (i = 0; i < sizeof(bytes); ++i) { out[2*i] = hex[bytes[i]>>4]; out[2*i+1] = hex[bytes[i]&15]; }
     out[64] = 0;
 }
+/* Actual selected object's digest/Vary/header identity, shared by source
+ * receipt commit and later inventory capture. No URL-derived representation. */
+static int inventory_native_object_identity(VRT_CTX, struct objcore *object,
+    const unsigned char digest[VSHA256_LEN], const char epoch[65], char representation[65], char generation[65]) {
+    struct VSHA256Context hash;
+    const void *value;
+    ssize_t length;
+    uint64_t xid;
+    char number[32]; int n;
+    VSHA256_Init(&hash);
+    reuse_hash_lp(&hash,"uc-public-representation-internal-v1",sizeof("uc-public-representation-internal-v1")-1);
+    reuse_hash_lp(&hash,digest,VSHA256_LEN);
+    if (ObjHasAttr(ctx->req->wrk,object,OA_VARY)) {
+        value = ObjGetAttr(ctx->req->wrk,object,OA_VARY,&length);
+        if (length < 0 || (uintmax_t)length > UINT32_MAX || (!value && length)) return 0;
+        reuse_hash_lp(&hash,value,(size_t)length);
+    } else reuse_hash_lp(&hash,NULL,0);
+    value = ObjGetAttr(ctx->req->wrk,object,OA_HEADERS,&length);
+    if (length < 0 || (uintmax_t)length > UINT32_MAX || (!value && length)) return 0;
+    reuse_hash_lp(&hash,value,(size_t)length); inventory_native_hex(&hash,representation);
+    VSHA256_Init(&hash);
+    reuse_hash_lp(&hash,"uc-public-generation-internal-v1",sizeof("uc-public-generation-internal-v1")-1);
+    reuse_hash_lp(&hash,epoch,64);
+    if (ObjGetU64(ctx->req->wrk,object,OA_VXID,&xid)) return 0;
+    n = snprintf(number,sizeof(number),"%" PRIu64,xid);
+    reuse_hash_lp(&hash,number,(size_t)n); reuse_hash_lp(&hash,representation,64);
+    inventory_native_hex(&hash,generation); return 1;
+}
 /* Caller is positioned at the real canonical public object's deliver boundary.
  * This function does not execute vcl_recv/hash for children. Missing objects
  * must come from the future canonical dispatcher, not from another PHP render. */
@@ -117,7 +145,6 @@ static inline int delivery_inventory_capture_selected(VRT_CTX, struct continuati
     const void *value;
     ssize_t length;
     struct VSHA256Context hash;
-    uint64_t xid;
     int valid = 0;
     if (!inventory || inventory->failed || index >= inventory->count ||
         inventory->nodes[index].kind != INVENTORY_UNRESOLVED || !ctx->req->objcore ||
@@ -201,24 +228,7 @@ static inline int delivery_inventory_capture_selected(VRT_CTX, struct continuati
     encoding = HTTP_GetHdrPack(ctx->req->wrk,pin->object,H_Content_Encoding);
     source->encoding = strdup(encoding ? encoding : "identity");
     if (!source->encoding) goto done;
-    VSHA256_Init(&hash);
-    reuse_hash_lp(&hash,"uc-public-representation-internal-v1",sizeof("uc-public-representation-internal-v1")-1);
-    reuse_hash_lp(&hash,pin->digest,sizeof(pin->digest));
-    if (ObjHasAttr(ctx->req->wrk,pin->object,OA_VARY)) {
-        value = ObjGetAttr(ctx->req->wrk,pin->object,OA_VARY,&length);
-        if (length < 0 || (uintmax_t)length > UINT32_MAX || (!value && length)) goto done;
-        reuse_hash_lp(&hash,value,(size_t)length);
-    } else reuse_hash_lp(&hash,NULL,0);
-    value = ObjGetAttr(ctx->req->wrk,pin->object,OA_HEADERS,&length);
-    if (length < 0 || (uintmax_t)length > UINT32_MAX || (!value && length)) goto done;
-    reuse_hash_lp(&hash,value,(size_t)length); inventory_native_hex(&hash,source->representation);
-    VSHA256_Init(&hash);
-    reuse_hash_lp(&hash,"uc-public-generation-internal-v1",sizeof("uc-public-generation-internal-v1")-1);
-    reuse_hash_lp(&hash,pin->epoch,64);
-    if (ObjGetU64(ctx->req->wrk,pin->object,OA_VXID,&xid)) goto done;
-    char number[32]; int n = snprintf(number,sizeof(number),"%" PRIu64,xid);
-    reuse_hash_lp(&hash,number,(size_t)n); reuse_hash_lp(&hash,source->representation,64);
-    inventory_native_hex(&hash,source->generation);
+    if (!inventory_native_object_identity(ctx,pin->object,pin->digest,pin->epoch,source->representation,source->generation)) goto done;
     valid = source->deadline > VTIM_real() && inventory_native_selected(ctx,pin);
     if (!valid) goto done;
     valid = delivery_inventory_attach(inventory,index,source); source = NULL; pin = NULL;

@@ -30,10 +30,13 @@ static void inventory_fetch_results_free(struct inventory_fetch_result *);
 struct delivery_copy_state;
 struct delivery_source_frame;
 struct mutation_execution;
+struct public_fill_receipt;
+static int source_manifest_receipt_capture(VRT_CTX, struct continuation *, struct public_fill_receipt *);
 static void delivery_source_frame_free(struct delivery_source_frame *);
 static void source_frame_bind_locked(struct continuation *, struct task *, struct mutation_execution *);
 static void source_frame_close_locked(struct task *);
 static void source_frame_capture_locked(struct continuation *, struct task *, int);
+static int source_frame_prepare_version_locked(const struct continuation *, const struct task *);
 static void delivery_copy_state_free(struct delivery_copy_state *);
 static int delivery_copy_active(VRT_CTX);
 static int copy_encode_active(VRT_CTX);
@@ -245,6 +248,7 @@ struct continuation {
     unsigned guest_public_esi, guest_composition;
     char *guest_policy, *guest_epoch, *guest_key, *guest_canonical;
     unsigned cookie_delivery;
+    unsigned source_frame_version; /* actual optional source operation, not browser input */
     unsigned debug_fallback;
     unsigned outcome; /* 0 unverified, 1 verified, 2 degraded; this owner only */
     double public_deadline, prepare_response_time;
@@ -542,11 +546,11 @@ static int delivery_parse(VRT_CTX, struct continuation *d) {
         d->source_next = SOURCE_PERSONAL;
         if (d->source_declined) ok = d->length == 0;
         else if (d->source_projected) {
-            ok = delivery_projected_selection_parse_diagnostic(d->body,d->length,d->request_id,
+            ok = delivery_projected_selection_parse_manifest_diagnostic(d->body,d->length,d->request_id,
                 d->source_stage == SOURCE_RESOLVER ? d->url : d->source_url,
                 d->selection_policy,d->wordpress_policy,
                 d->source_stage == SOURCE_RESOLVER ? DELIVERY_PROJECTED_RESOLVER : DELIVERY_PROJECTED_PARENT,
-                &source,&document,&resolved,&d->diagnostic_reason);
+                &source,&document,&resolved,&d->diagnostic_reason,d->source_frame_version);
             if (ok && resolved) {
                 char *wire = delivery_public_projection_cookie(resolved,d->selection_rules);
                 ok = wire && d->source_resolved_response;
@@ -567,8 +571,8 @@ static int delivery_parse(VRT_CTX, struct continuation *d) {
                 }
             } else if (ok) ok = source && !d->source_resolved_response &&
                 delivery_public_projection_equal(source->resolved,d->projection);
-        } else ok = delivery_public_source_parse_diagnostic(d->body,d->length,d->request_id,d->source_url,
-            d->selection_policy,d->wordpress_policy,&source,&d->diagnostic_reason);
+        } else ok = delivery_public_source_parse_manifest_diagnostic(d->body,d->length,d->request_id,d->source_url,
+            d->selection_policy,d->wordpress_policy,&source,&d->diagnostic_reason,d->source_frame_version);
         if (ok && source && !d->source_declined) {
             d->source_manifest = strdup(source->manifest);
             memcpy(d->source_generation,source->parent->generation,65);
@@ -1138,6 +1142,7 @@ static const hdr_t backend_features[] = {
     HDR("X-UltraCache-VCL-Guest-Public-ESI-Version"),
     HDR("X-UltraCache-VCL-Fragment-Public-Seed-Version"),
     HDR("X-UltraCache-Delivery-Personal-Version"), /* bit20, explicitly negotiated */
+    HDR("X-UltraCache-Delivery-Source-Frame-Version"), /* bit21, separate JS declaration */
 };
 #define BACKEND_FEATURE_COUNT (sizeof(backend_features)/sizeof(backend_features[0]))
 static int delivery_compact_backend_locked(const struct continuation *d);
@@ -1205,6 +1210,11 @@ VCL_BOOL vmod_delivery_backend(VRT_CTX, struct vmod_priv *priv) {
                 delivery_backend_version(ctx,h_cookie_delivery,compact,&features);
             else http_Unset(ctx->http_bereq,h_cookie_delivery);
             http_ForceHeader(ctx->http_bereq,h_request,d->request_id);
+            if (d->phase == D_PREPARE && ((d->source_frame_version == 1 &&
+                (d->source_stage == SOURCE_CAPTURE || d->source_stage == SOURCE_RESOLVER)) ||
+                source_frame_prepare_version_locked(d,task)))
+                delivery_backend_version(ctx,HDR("X-UltraCache-Delivery-Source-Frame-Version"),compact,&features);
+            else http_Unset(ctx->http_bereq,HDR("X-UltraCache-Delivery-Source-Frame-Version"));
             if (!backend_task_header(task,ctx->http_bereq,h_original,
                 d->public_seed && d->public_seed->phase == PS_BATCH ? d->public_seed->operation :
                 d->source_stage == SOURCE_CAPTURE ? d->source_url : d->url))
@@ -1946,3 +1956,4 @@ int vmod_delivery_event(VRT_CTX, struct vmod_priv *priv, enum vcl_event_e event)
 #include "delivery_copy_runtime.c"
 #include "delivery_copy_encoding.c"
 #include "delivery_source_frame.c"
+#include "delivery_source_manifest_runtime.c"

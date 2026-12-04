@@ -81,7 +81,7 @@ static int public_seed_capture(VRT_CTX, struct continuation *d) {
     link = &p->public_fills;
     while (*link) {
         struct public_fill_receipt *old = *link;
-        if (old->state && old->deadline <= VTIM_real()) { *link = old->next; free(old); }
+        if (old->state && old->deadline <= VTIM_real()) { *link = old->next; public_fill_receipt_free(old); }
         else link = &old->next;
     }
     r->next = p->public_fills; p->public_fills = r; d->public_seed = s;

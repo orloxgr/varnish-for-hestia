@@ -39,6 +39,7 @@ static int source_retention_capture(VRT_CTX, struct continuation *d) {
     char identity[128];
     (void)ctx;
     source_retention_free(d);
+    d->source_frame_version = 0;
     pthread_mutex_lock(&lock);
     p = public_declaration(d->site,d->host,d->selection_scope);
     if (!p || !p->parent_enabled || !p->source_retention || !d->inline_requested) {
@@ -51,11 +52,12 @@ static int source_retention_capture(VRT_CTX, struct continuation *d) {
         free(s); free(r); pthread_mutex_unlock(&lock); return 1;
     }
     s->declaration_identity = p->identity; s->revision = p->public_fill_revision;
+    d->source_frame_version = public_policy(p->javascript_policy) ? 1 : 0;
     memcpy(s->epoch,public_registry_epoch,65);
     struct public_fill_receipt **at = &p->public_fills;
     while (*at) {
         struct public_fill_receipt *old = *at;
-        if (old->state && old->deadline <= VTIM_real()) { *at = old->next; free(old); }
+        if (old->state && old->deadline <= VTIM_real()) { *at = old->next; public_fill_receipt_free(old); }
         else at = &old->next;
     }
     memcpy(r->token,s->receipt,65); r->revision = s->revision; r->raw_source = 1;
@@ -121,7 +123,12 @@ static int source_retention_finish(VRT_CTX, struct continuation *d) {
     valid = source_retention_current(d) && http_GetStatus(ctx->http_resp) == 200 &&
         !VRT_r_obj_uncacheable(ctx) && VRT_r_obj_ttl(ctx) > 0 &&
         delivery_header_equals(ctx->http_resp,HDR("X-SCP-Public-Fill"),s->receipt);
-    if (r) { r->state = valid ? 1 : 2; r->deadline = valid ? s->deadline : VTIM_real(); }
+    if (r) {
+        /* Optional declaration failure withholds analysis authority, never the
+         * independently valid ordinary raw-source publication. */
+        if (valid) (void)source_manifest_receipt_capture(ctx,d,r);
+        r->state = valid ? 1 : 2; r->deadline = valid ? s->deadline : VTIM_real();
+    }
     s->stored = valid; s->phase = 3;
     pthread_mutex_unlock(&lock);
     VSLb(ctx->vsl,SLT_VCL_Log,"UltraCache raw source retention: %s",valid ? "stored" : "publication-declined");

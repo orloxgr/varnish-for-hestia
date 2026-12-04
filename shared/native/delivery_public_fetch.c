@@ -41,7 +41,7 @@ static int inventory_fetch_authorized(struct continuation *d, size_t index) {
     const struct delivery_inventory_occurrence *o;
     const struct public_declaration *p;
     const struct inventory_manifest *m = d ? d->inventory_manifest : NULL;
-    const struct delivery_reuse_descriptor *descriptor;
+    const struct inventory_boundary_descriptor *descriptor;
     int current;
     if (!m || !d->public_inventory || d->public_inventory->failed || !index ||
         index >= d->public_inventory->count) return 0;
@@ -50,7 +50,7 @@ static int inventory_fetch_authorized(struct continuation *d, size_t index) {
         o->parent >= d->public_inventory->count ||
         d->public_inventory->nodes[o->parent].kind != INVENTORY_PUBLIC ||
         !d->public_inventory->nodes[o->parent].source) return 0;
-    for (descriptor = m->recipe->fragments; descriptor; descriptor = descriptor->next)
+    for (descriptor = m->boundaries; descriptor; descriptor = descriptor->next)
         if (!strcmp(descriptor->url,o->url)) return 0;
     pthread_mutex_lock(&lock);
     p = public_declaration_for_url(d->site,o->host,o->url);
@@ -149,7 +149,7 @@ static int inventory_fetch_capture(struct req *req, struct inventory_fetch_frame
         reuse_hash_lp(&hash,"uc-public-local-authority-internal-v1",sizeof("uc-public-local-authority-internal-v1")-1);
         reuse_hash_lp(&hash,pin->epoch,64); reuse_hash_lp(&hash,p->site,strlen(p->site));
         reuse_hash_lp(&hash,p->host,strlen(p->host)); reuse_hash_lp(&hash,p->scope,strlen(p->scope));
-        reuse_hash_lp(&hash,f->owner->inventory_manifest->recipe->digest,64);
+        reuse_hash_lp(&hash,f->owner->inventory_manifest->declaration_digest,64);
         inventory_native_hex(&hash,source->authority);
     }
     pthread_mutex_unlock(&lock);

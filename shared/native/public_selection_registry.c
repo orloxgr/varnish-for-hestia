@@ -40,7 +40,14 @@ struct public_fill_receipt {
     unsigned raw_source;
     double deadline;
     uint64_t revision;
+    struct delivery_source_manifest *source_manifest; /* source-only descriptor authority */
+    unsigned source_manifest_declined;
+    char source_generation[65], source_representation[65]; /* actual committed native object */
 };
+static void public_fill_receipt_free(struct public_fill_receipt *r) {
+    if (!r) return;
+    delivery_source_manifest_free(r->source_manifest); free(r);
+}
 struct public_declaration {
     struct public_declaration *next;
     char *site, *host, *scope, *wordpress_policy, *names, *guest_policy;
@@ -69,7 +76,7 @@ static char public_registry_epoch[65];
 
 static void public_declaration_free(struct public_declaration *p) {
     size_t i;
-    while (p->public_fills) { struct public_fill_receipt *r = p->public_fills; p->public_fills = r->next; free(r); }
+    while (p->public_fills) { struct public_fill_receipt *r = p->public_fills; p->public_fills = r->next; public_fill_receipt_free(r); }
     for (i = 0; i < BUCKETS; ++i) while (p->guest_inputs[i]) {
         struct guest_input_publication *next = p->guest_inputs[i]->next;
         guest_input_publication_free(p->guest_inputs[i]); p->guest_inputs[i] = next;
@@ -970,14 +977,14 @@ static int inline_selection_parse(VRT_CTX, struct continuation *d) {
     if (d->inline_requested == INLINE_ORIGINAL_COOKIE) {
         /* Reuse the actual-owner grammar: the optional guest can never erase
          * the mandatory original result when its declared inputs differ. */
-        ok = delivery_personal_selection_parse_retained(d->body,d->length,d->request_id,d->url,
+        ok = delivery_personal_selection_parse_manifest(d->body,d->length,d->request_id,d->url,
             d->selection_policy,d->wordpress_policy,d->guest_policy,d->guest_epoch,d->selection_scope,
             &d->selection,&guest,&d->document,&d->diagnostic_reason,d->guest_public_esi,
-            &source,d->source_retention != NULL);
+            &source,d->source_retention != NULL,d->source_frame_version);
     } else {
-        ok = delivery_inline_selection_parse_extended(d->body,d->length,d->request_id,d->url,
+        ok = delivery_inline_selection_parse_manifest(d->body,d->length,d->request_id,d->url,
             d->selection_policy,d->wordpress_policy,d->guest_policy,d->guest_epoch,d->selection_scope,
-            &source,&d->selection,&d->document,&d->diagnostic_reason,d->guest_public_esi);
+            &source,&d->selection,&d->document,&d->diagnostic_reason,d->guest_public_esi,d->source_frame_version);
     }
     if (!ok) goto done;
     if (d->document) {

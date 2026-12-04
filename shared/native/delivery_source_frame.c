@@ -75,12 +75,12 @@ static inline int delivery_source_frame_freeze(VRT_CTX, struct continuation *d) 
         source_frame_reference(f,i,"uc-source-occurrence-v1",u->occurrence_ref);
         if (!(u->url = strdup(o->url))) goto fail;
         if (o->kind == INVENTORY_PRIVATE_BOUNDARY) {
-            const struct delivery_reuse_descriptor *descriptor;
+            const struct inventory_boundary_descriptor *descriptor;
             struct VSHA256Context hash; char number[32]; int n;
             u->private_unit = 1;
             if (!(u->application_scope = strdup(f->application_scope))) goto fail;
             source_frame_reference(f,i,"uc-terminal-boundary-lease-v1",u->boundary_lease);
-            for (descriptor = d->inventory_manifest->recipe->fragments; descriptor && strcmp(descriptor->url,o->url); descriptor = descriptor->next) {}
+            for (descriptor = d->inventory_manifest->boundaries; descriptor && strcmp(descriptor->url,o->url); descriptor = descriptor->next) {}
             if (!descriptor) goto fail;
             memcpy(u->descriptor,descriptor->descriptor,65); u->row_occurrences = descriptor->occurrences;
             /* Same preissued generation as the existing accepted-row COPY
@@ -95,6 +95,8 @@ static inline int delivery_source_frame_freeze(VRT_CTX, struct continuation *d) 
             if (!pin || !(u->application_scope = strdup(pin->scope)) ||
                 !delivery_inventory_public_view(d->public_inventory,i,&u->view)) goto fail;
             memcpy(u->generation,u->view->generation,65);
+            if (!i && d->inventory_manifest->source_manifest &&
+                strcmp(u->view->body_sha256,d->inventory_manifest->source_manifest->source_generation)) goto fail;
             if (o->source->deadline < f->deadline) f->deadline = o->source->deadline;
         }
     }
@@ -136,6 +138,11 @@ static void source_frame_bind_locked(struct continuation *d, struct task *task, 
     }
     f->backend_task = task; f->execution = execution; f->phase = SOURCE_FRAME_ACTIVE;
     memcpy(f->execution_id,execution->request_id,65); memcpy(f->challenge,execution->challenge,65);
+}
+static int source_frame_prepare_version_locked(const struct continuation *d, const struct task *task) {
+    const struct delivery_source_frame *f = d ? d->source_frame : NULL;
+    return f && f->phase == SOURCE_FRAME_ACTIVE && f->backend_task == task &&
+        f->execution && f->execution == task->mutation && source_frame_registry_current_locked(d);
 }
 static void source_frame_capture_locked(struct continuation *d, struct task *task, int valid) {
     struct delivery_source_frame *f = d ? d->source_frame : NULL;
@@ -199,4 +206,5 @@ static void delivery_source_frame_free(struct delivery_source_frame *f) { (void)
 static void source_frame_bind_locked(struct continuation *d, struct task *t, struct mutation_execution *e) { (void)d; (void)t; (void)e; }
 static void source_frame_close_locked(struct task *t) { (void)t; }
 static void source_frame_capture_locked(struct continuation *d, struct task *t, int valid) { (void)d; (void)t; (void)valid; }
+static int source_frame_prepare_version_locked(const struct continuation *d, const struct task *t) { (void)d; (void)t; return 0; }
 #endif
