@@ -3,6 +3,7 @@
  * after the existing portable codecs; no native store, wire support or grant.
  */
 #include "delivery_projection_artifact.h"
+#include <stdio.h>
 static int artifact_hex(const char *text) {
     size_t i;
     if (!text) return 0;
@@ -217,4 +218,200 @@ done:
     free(derived); free(indices); free(order); delivery_projection_artifact_free(a);
     delivery_reuse_frame_free(plan,plan_length); delivery_reuse_frame_free(frame.bytes,frame.length);
     delivery_reuse_frame_free(payload.bytes,payload.length); return ok;
+}
+
+struct artifact_reader { const unsigned char *bytes; size_t length, offset; };
+static int artifact_read_bytes(struct artifact_reader *r, size_t n, const unsigned char **bytes) {
+    if (r->offset > r->length || n > r->length-r->offset) return 0;
+    *bytes = r->bytes+r->offset; r->offset += n; return 1;
+}
+static int artifact_read_number(struct artifact_reader *r, size_t n, uint64_t *value) {
+    const unsigned char *bytes;
+    uint64_t result = 0;
+    if (!artifact_read_bytes(r,n,&bytes)) return 0;
+    for (size_t i = 0; i < n; ++i) result = (result<<8)|bytes[i];
+    *value = result; return 1;
+}
+static int artifact_read_lp(struct artifact_reader *r, const unsigned char **bytes, size_t *length) {
+    uint64_t n;
+    if (!artifact_read_number(r,4,&n) || n > SIZE_MAX || !artifact_read_bytes(r,(size_t)n,bytes)) return 0;
+    *length = (size_t)n; return 1;
+}
+static int artifact_read_literal(struct artifact_reader *r, const char *expected) {
+    const unsigned char *bytes;
+    size_t n;
+    return expected && artifact_read_lp(r,&bytes,&n) && n == strlen(expected) && !memcmp(bytes,expected,n);
+}
+static int artifact_read_hex(struct artifact_reader *r, char value[65]) {
+    const unsigned char *bytes;
+    size_t n;
+    if (!artifact_read_lp(r,&bytes,&n) || n != 64) return 0;
+    memcpy(value,bytes,64); value[64] = 0; return artifact_hex(value);
+}
+static char *artifact_string(const char *text) {
+    return text ? copy((struct text){text,strlen(text)}) : NULL;
+}
+/* Bind an original template index to THIS ledger's owned byte facts. */
+static struct delivery_script_span *artifact_new_original(const struct delivery_copy_program *original,
+    const struct delivery_projection_reference *refs, size_t index) {
+    const struct delivery_copy_unit *u;
+    struct delivery_script_span *s;
+    if (index >= original->unit_count || !(s = calloc(1,sizeof(*s)))) return NULL;
+    u = &original->units[index];
+    s->unit = artifact_string(refs[index].unit); s->occurrence = artifact_string(refs[index].occurrence);
+    if (!s->unit || !s->occurrence) { script_spans_free(s); return NULL; }
+    memcpy(s->generation,u->generation,65); memcpy(s->body_sha256,u->sha256,65);
+    s->private_unit = u->private_unit; return s;
+}
+static int artifact_read_span(struct artifact_reader *r, struct delivery_script_span *s) {
+    return artifact_read_number(r,8,&s->offset) && artifact_read_number(r,8,&s->length) &&
+        s->length && s->offset <= SIZE_MAX && s->length <= SIZE_MAX && s->length <= UINT64_MAX-s->offset &&
+        artifact_read_hex(r,s->sha256);
+}
+static int artifact_rebound_bytes(const struct delivery_copy_program *original,
+    const struct delivery_projection_reference *refs, const struct delivery_script_projection *p) {
+    const struct delivery_script_derived *row;
+    const struct delivery_script_span *s;
+    struct reuse_frame stream = {NULL,0,0};
+    int ok = 0;
+    for (row = p->derived; row; row = row->next) {
+        struct reuse_frame origin = {NULL,0,0};
+        int valid = artifact_origin(original,refs,row,&origin);
+        delivery_reuse_frame_free(origin.bytes,origin.length);
+        if (!valid) goto done;
+    }
+    for (s = p->segments; s; s = s->next) {
+        const unsigned char *body;
+        size_t unit;
+        for (row = p->derived; row && strcmp(row->unit,s->unit); row = row->next) {}
+        if (row) {
+            if (s->offset || s->length != row->length || !s->private_unit ||
+                strcmp(s->occurrence,row->unit) || strcmp(s->generation,row->generation) ||
+                strcmp(s->body_sha256,row->body_sha256) || strcmp(s->sha256,row->body_sha256)) goto done;
+            body = row->body;
+        } else {
+            if (!artifact_original_span(original,refs,s,&unit) ||
+                !artifact_visible(original,unit,(size_t)s->offset,(size_t)s->length)) goto done;
+            body = original->units[unit].body+(size_t)s->offset;
+        }
+        if (!reuse_append(&stream,body,(size_t)s->length)) goto done;
+    }
+    ok = artifact_hash(stream.bytes,stream.length,p->sha256);
+done:
+    delivery_reuse_frame_free(stream.bytes,stream.length); return ok;
+}
+int delivery_projection_artifact_rebind(const struct delivery_copy_program *original,
+    const struct delivery_projection_reference *refs, size_t count, const struct delivery_projection_rebind_context *c,
+    const void *body, size_t length, const char *sha256, const char *template_digest,
+    struct delivery_script_projection **output) {
+    struct artifact_reader payload = {body,length,0}, frame;
+    struct delivery_script_projection *p = NULL;
+    struct delivery_script_derived **rows = NULL, **tail;
+    struct delivery_script_span **spans;
+    const unsigned char *template_bytes, *data;
+    unsigned char *plan = NULL;
+    uint64_t n, index, origins;
+    size_t i, j, next_derived = 0, template_length, plan_length = 0;
+    char digest[65];
+    int ok = 0;
+    if (!output) return 0;
+    *output = NULL;
+    if (!original || !refs || !count || count != original->unit_count || !c ||
+        !artifact_hex(c->frame_id) || !artifact_hex(c->context) || !artifact_hex(c->manifest) ||
+        !artifact_hex(c->javascript_policy) || !artifact_hex(c->semantic_context) ||
+        !delivery_selection_scope_valid(c->application_scope) ||
+        strcmp(original->context,c->context) || strcmp(original->policy,c->javascript_policy) ||
+        !artifact_hash(body,length,sha256) ||
+        !artifact_read_literal(&payload,"ultracache-initial-script-artifact-v1") ||
+        !artifact_read_number(&payload,8,&n) || n > SIZE_MAX ||
+        !artifact_read_bytes(&payload,(size_t)n,&template_bytes)) goto done;
+    template_length = (size_t)n;
+    if (!artifact_hash(template_bytes,template_length,template_digest)) goto done;
+    frame = (struct artifact_reader){template_bytes,template_length,0};
+    if (!artifact_read_literal(&frame,"ultracache-initial-script-template-v1") ||
+        !artifact_read_number(&frame,4,&n) || n != 1 ||
+        !artifact_read_literal(&frame,"complete-private-script-source-v1") ||
+        !artifact_read_literal(&frame,c->javascript_policy) || !artifact_read_literal(&frame,c->semantic_context) ||
+        !artifact_read_literal(&frame,c->application_scope) || !(p = calloc(1,sizeof(*p)))) goto done;
+    memcpy(p->frame_id,c->frame_id,65); memcpy(p->context,c->context,65);
+    memcpy(p->manifest,c->manifest,65); memcpy(p->javascript_policy,c->javascript_policy,65);
+    p->entry_mode = artifact_string("initial-document"); p->application_scope = artifact_string(c->application_scope);
+    if (!p->entry_mode || !p->application_scope || !artifact_read_hex(&frame,p->source_sha256) ||
+        !artifact_read_hex(&frame,p->sha256) || !artifact_program(original,p->source_sha256) ||
+        !artifact_read_number(&frame,4,&n) || n != count) goto done;
+    for (i = 0; i < count; ++i) {
+        const struct delivery_copy_unit *u = &original->units[i];
+        if (!refs[i].unit || !*refs[i].unit || !refs[i].occurrence || !*refs[i].occurrence ||
+            !artifact_read_literal(&frame,u->private_unit ? "private" : "public") ||
+            !artifact_read_hex(&frame,digest) || strcmp(digest,u->sha256) ||
+            !artifact_read_number(&frame,8,&n) || n != u->length) goto done;
+        for (j = 0; j < i; ++j) if (!strcmp(refs[i].unit,refs[j].unit) ||
+            !strcmp(refs[i].occurrence,refs[j].occurrence)) goto done;
+    }
+    /* Each derived record needs its two hashes, length and at least one full
+     * original span. Bound allocation by actual remaining framing bytes. */
+    if (!artifact_read_number(&frame,4,&n) || n > (frame.length-frame.offset)/236 ||
+        n > SIZE_MAX/sizeof(*rows)) goto done;
+    p->derived_count = (size_t)n;
+    if (count > UINT32_MAX || p->derived_count > UINT32_MAX-count) goto done;
+    if (p->derived_count && !(rows = calloc(p->derived_count,sizeof(*rows)))) goto done;
+    tail = &p->derived;
+    for (i = 0; i < p->derived_count; ++i) {
+        struct delivery_script_derived *row = calloc(1,sizeof(*row));
+        char name[96];
+        if (!row) goto done;
+        *tail = row; tail = &row->next; rows[i] = row;
+        snprintf(name,sizeof(name),"retained-%s-%08x",c->frame_id,(unsigned)i);
+        row->unit = artifact_string(name);
+        if (!row->unit || !artifact_read_hex(&frame,row->body_sha256) ||
+            !artifact_read_number(&frame,8,&n) || !n || n > SIZE_MAX ||
+            !artifact_read_hex(&frame,row->origin_sha256) || !artifact_read_number(&frame,4,&origins) ||
+            !origins || origins > (frame.length-frame.offset)/88) goto done;
+        row->length = (size_t)n; row->origin_count = (size_t)origins;
+        memcpy(row->generation,row->body_sha256,65);
+        for (j = 0; j < count; ++j) if (!strcmp(name,refs[j].unit) || !strcmp(name,refs[j].occurrence)) goto done;
+        spans = &row->origin;
+        for (j = 0; j < row->origin_count; ++j) {
+            struct delivery_script_span *s;
+            if (!artifact_read_number(&frame,4,&index) || index >= count ||
+                !(s = artifact_new_original(original,refs,(size_t)index))) goto done;
+            *spans = s; spans = &s->next;
+            if (!artifact_read_span(&frame,s)) goto done;
+        }
+    }
+    if (!artifact_read_number(&frame,4,&n) || n > (frame.length-frame.offset)/88) goto done;
+    p->segment_count = (size_t)n; spans = &p->segments;
+    for (i = 0; i < p->segment_count; ++i) {
+        struct delivery_script_span *s;
+        if (!artifact_read_number(&frame,4,&index) || index >= count+p->derived_count) goto done;
+        if (index < count) s = artifact_new_original(original,refs,(size_t)index);
+        else {
+            struct delivery_script_derived *row = rows[(size_t)index-count];
+            if (index-count > next_derived) goto done;
+            if (index-count == next_derived) ++next_derived;
+            s = calloc(1,sizeof(*s));
+            if (!s) goto done;
+            s->unit = artifact_string(row->unit); s->occurrence = artifact_string(row->unit);
+            if (!s->unit || !s->occurrence) { script_spans_free(s); goto done; }
+            s->private_unit = 1; memcpy(s->generation,row->generation,65); memcpy(s->body_sha256,row->body_sha256,65);
+        }
+        if (!s) goto done;
+        *spans = s; spans = &s->next;
+        if (!artifact_read_span(&frame,s)) goto done;
+    }
+    if (frame.offset != frame.length || next_derived != p->derived_count ||
+        !artifact_read_number(&payload,4,&n) || n != p->derived_count) goto done;
+    for (i = 0; i < p->derived_count; ++i) {
+        struct delivery_script_derived *row = rows[i];
+        if (!artifact_read_number(&payload,8,&n) || n != row->length ||
+            !artifact_read_bytes(&payload,row->length,&data) || !artifact_hash(data,row->length,row->body_sha256) ||
+            !(row->body = malloc(row->length))) goto done;
+        memcpy(row->body,data,row->length);
+    }
+    if (payload.offset != payload.length || !script_derived_references(p) ||
+        !artifact_rebound_bytes(original,refs,p) || !delivery_script_projection_frame(p,&plan,&plan_length) ||
+        !delivery_selection_digest(plan,plan_length,p->digest)) goto done;
+    *output = p; p = NULL; ok = 1;
+done:
+    free(rows); delivery_reuse_frame_free(plan,plan_length); delivery_script_projection_free(p); return ok;
 }

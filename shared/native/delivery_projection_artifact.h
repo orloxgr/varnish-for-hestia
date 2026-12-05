@@ -20,4 +20,13 @@ int delivery_projection_artifact_collect(const struct delivery_copy_program *,
     const struct delivery_copy_program *, const struct delivery_projection_reference *, size_t,
     const struct delivery_script_projection *, const char *, struct delivery_projection_artifact **);
 void delivery_projection_artifact_free(struct delivery_projection_artifact *);
+struct delivery_projection_rebind_context {
+    const char *frame_id, *context, *manifest, *javascript_policy, *application_scope, *semantic_context;
+};
+/* Strict payload reader and fresh-reference metadata reconstruction only.
+ * It does not create/change a native frame phase, execution or retained grant.
+ * The reference hashes must come from the actual qualified native owner. */
+int delivery_projection_artifact_rebind(const struct delivery_copy_program *,
+    const struct delivery_projection_reference *, size_t, const struct delivery_projection_rebind_context *,
+    const void *, size_t, const char *, const char *, struct delivery_script_projection **);
 #endif

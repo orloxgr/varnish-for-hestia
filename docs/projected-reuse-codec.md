@@ -236,3 +236,31 @@ bindings, hidden/noncontiguous/ambiguous-origin refusals, empty/zero-derived
 output and wrong stream-hash/policy refusals. The existing plan grammar already
 rejects an unused derived row before collection; that rejection is not a new
 collector grant. No application/browser or full native replay claim follows.
+
+## Portable artifact reader and fresh-ledger rebinding
+
+The strict binary reader checks exact payload/template hashes, length prefixes,
+version/format, current semantic context/policy/scope, every original unit's
+scope/hash/length, canonical first-use order, exact derived bytes and full input
+consumption. Allocation counts are bounded by actual remaining framing bytes.
+It refuses trailing data, truncated/changed bodies, impossible lengths/counts,
+unbound original ranges and changed omitted units, even with freshly recomputed
+outer hashes.
+
+Rebinding reconstructs projection metadata using the supplied current original
+ledger's refs and generations plus current frame/context/manifest. It validates
+visible spans, original-only contiguous derived origins and exact source/final
+streams, then computes a new plan digest. Derived bytes stay exact. Empty output
+and zero-derived artifacts retain all original bindings.
+
+This operation changes no native frame phase and creates no execution, object
+pin, issuer permission or retained grant. A caller cannot use this codec to fake
+a captured prepare. Real retained-proof frame creation, current union authority,
+header/CSP lifecycle, private storage/commit and same-acquisition hot lookup/MISS
+remain unimplemented runtime gates. FULL is still validated then unused.
+
+An initial two-case missing-reader failure preceded implementation. Two focused
+SDK pairs then passed exact fresh-ref/generation canonical output, changed
+omitted/context/hash and malformed payload refusals, empty/zero-derived output,
+noncanonical derived use and allocation-overflow framing refusals. These are
+portable codec checks, not native replay or browser acceptance.

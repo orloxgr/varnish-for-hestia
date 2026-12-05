@@ -29,6 +29,10 @@ class Artifact(ctypes.Structure):
         ('template_digest', ctypes.c_char*65), ('sha256', ctypes.c_char*65)]
 
 
+class RebindContext(ctypes.Structure):
+    _fields_ = [(name,ctypes.c_char_p) for name in ('frame_id','context','manifest','javascript_policy','application_scope','semantic_context')]
+
+
 @unittest.skipUnless(CC, 'C compiler required; skipping does not qualify behavior')
 class ProjectionArtifact(unittest.TestCase):
     @classmethod
@@ -207,3 +211,91 @@ class ProjectionArtifact(unittest.TestCase):
     def test_current_original_and_final_stream_hash_and_policy_are_independent_requirements(self):
         for bad in ('source-hash','final-hash','policy'):
             with self.subTest(bad=bad): self.assertIsNone(self.collect(bad=bad))
+
+    def rebind(self, artifact, omitted=b'omittedA', bad=None):
+        self.assertTrue(hasattr(self.lib,'delivery_projection_artifact_rebind'),
+            'A typed artifact cannot be replayed against a fresh original ledger yet.')
+        call = self.lib.delivery_projection_artifact_rebind
+        call.argtypes = [ctypes.c_void_p,ctypes.POINTER(Reference),ctypes.c_size_t,ctypes.POINTER(RebindContext),
+            ctypes.c_void_p,ctypes.c_size_t,ctypes.c_char_p,ctypes.c_char_p,ctypes.POINTER(ctypes.c_void_p)]
+        self.lib.delivery_script_projection_frame.argtypes = [ctypes.c_void_p,ctypes.POINTER(ctypes.c_void_p),ctypes.POINTER(ctypes.c_size_t)]
+        self.lib.delivery_script_projection_frame_free.argtypes = [ctypes.c_void_p,ctypes.c_size_t]
+        originals,refs,generations,_,_,_,plan = self.fixture(rename=True,omitted=omitted)
+        original = self.lib.delivery_copy_new(plan['publicSourceContext'].encode(),b'c'*64)
+        projection = ctypes.c_void_p(); frame = ctypes.c_void_p(); length = ctypes.c_size_t()
+        context = RebindContext(b'd'*64,b'e'*64,b'7'*64,b'c'*64,b'/',b'9'*64)
+        if bad == 'semantic': context.semantic_context = b'8'*64
+        if bad == 'policy': context.javascript_policy = b'8'*64
+        if bad == 'scope': context.application_scope = b'/other/'
+        reference = (Reference*len(refs))(*[Reference(u.encode(),o.encode()) for u,o in refs])
+        body = artifact['body']
+        if bad == 'trailing': body += b'\0'
+        if bad == 'truncated': body = body[:-1]
+        if bad == 'payload': body = body[:-1]+bytes([body[-1]^1])
+        try:
+            for i,b in enumerate(originals):
+                index = ctypes.c_size_t()
+                self.assertEqual(self.lib.delivery_copy_unit_add(original,i,int(i != 0),b,len(b),
+                    generations[i].encode(),b'f'*64,ctypes.byref(index)),1)
+                n = 7 if i == 0 else len(b)
+                self.assertEqual(self.lib.delivery_copy_append(original,i,0,n,H(b[:n]).encode()),1)
+            self.assertEqual(self.lib.delivery_copy_seal(original),1)
+            accepted = call(original,reference,len(refs),ctypes.byref(context),body,len(body),
+                (H(body) if bad in ('trailing','truncated') else artifact['sha256']).encode(),
+                (('8'*64) if bad == 'template' else artifact['digest']).encode(),ctypes.byref(projection))
+            if not accepted:
+                self.assertFalse(projection);return None
+            self.assertEqual(self.lib.delivery_script_projection_frame(projection,ctypes.byref(frame),ctypes.byref(length)),1)
+            return ctypes.string_at(frame,length.value)
+        finally:
+            self.lib.delivery_script_projection_frame_free(frame,length)
+            self.lib.delivery_script_projection_free(projection)
+            self.lib.delivery_copy_free(original)
+
+    def test_artifact_rebinds_only_to_fresh_exact_original_refs_and_generations(self):
+        artifact = self.collect()
+        plan = self.fixture(rename=True)[-1]
+        plan['manifestIdentity'] = '7'*64
+        names = {}
+        for i,s in enumerate([plan['segments'][0],plan['segments'][2]]):
+            names[s['unit']] = 'retained-'+'d'*64+'-'+format(i,'08x')
+        for row in plan['derivedUnits']: row['unit'] = names[row['unit']]
+        plan['derivedUnits'].sort(key=lambda row:row['unit'])
+        for s in plan['segments']:
+            if s['unit'] in names: s['unit'] = s['occurrence'] = names[s['unit']]
+        self.assertEqual(self.rebind(artifact),canonical(plan))
+        self.assertNotEqual(H(canonical(plan)),self.fixture()[-1]['planDigest'])
+
+    def test_artifact_rebind_refuses_changed_omitted_unit_context_and_malformed_payload(self):
+        artifact = self.collect()
+        self.assertIsNone(self.rebind(artifact,omitted=b'omittedB'))
+        for bad in ('semantic','policy','scope','template','payload','trailing','truncated'):
+            with self.subTest(bad=bad): self.assertIsNone(self.rebind(artifact,bad=bad))
+
+    def test_artifact_rebind_keeps_empty_projection_and_original_ledger(self):
+        for empty in (False,True):
+            artifact = self.collect(empty=empty,public_only=not empty)
+            plan = self.fixture(rename=True,empty=empty,public_only=not empty)[-1]
+            plan['manifestIdentity'] = '7'*64
+            self.assertEqual(self.rebind(artifact),canonical(plan))
+            self.assertIsNone(self.rebind(artifact,omitted=b'omittedB'))
+
+    def test_artifact_reader_refuses_noncanonical_first_use_and_allocation_overflows(self):
+        artifact = self.collect()
+        originals,_,_,_,_,_,plan = self.fixture()
+        units = len(lp('ultracache-initial-script-template-v1'))+4
+        units += sum(len(lp(v)) for v in (FORMAT,'c'*64,'9'*64,'/',plan['sourceSha256'],plan['sha256']))
+        derived = units+4+sum(len(lp('private' if i else 'public'))+len(lp(H(b)))+8 for i,b in enumerate(originals))
+        segments = derived+4+2*236
+        for offset,replacement in ((units,b'\xff'*4),(derived,b'\xff'*4),(segments,b'\xff'*4),
+            (segments+4,struct.pack('!I',5)),(derived+4+148+8,b'\xff'*8)):
+            with self.subTest(offset=offset):
+                template = artifact['template'][:offset]+replacement+artifact['template'][offset+len(replacement):]
+                prefix = lp('ultracache-initial-script-artifact-v1')+struct.pack('!Q',len(template))
+                tail = artifact['body'][len(prefix)+len(artifact['template']):]
+                body = prefix+template+tail
+                changed = dict(body=body,digest=H(template),sha256=H(body))
+                self.assertIsNone(self.rebind(changed))
+        prefix = lp('ultracache-initial-script-artifact-v1')
+        body = prefix+b'\xff'*8+artifact['body'][len(prefix)+8:]
+        self.assertIsNone(self.rebind(dict(body=body,digest=artifact['digest'],sha256=H(body))))
