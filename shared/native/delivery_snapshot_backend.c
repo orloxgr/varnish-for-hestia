@@ -203,6 +203,9 @@ static int delivery_snapshot_gethdrs(VRT_CTX, VCL_BACKEND backend) {
                 } else http_ForceHeader(ctx->http_beresp,h_guest_object_complete,"1");
             }
         }
+        if (d->warm_parent_only && d->source_retention && d->source_retention->warm_parent &&
+            source_retention_current(d))
+            http_ForceHeader(ctx->http_beresp,HDR("X-SCP-Public-Fill"),d->source_retention->receipt);
         remaining = d->public_deadline-ctx->now;
         if (!isfinite(remaining) || remaining < 0) remaining = 0;
         if (d->inline_ephemeral) {

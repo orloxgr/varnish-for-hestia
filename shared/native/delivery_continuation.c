@@ -253,7 +253,7 @@ struct source_retention {
     uint64_t declaration_identity, revision;
     char epoch[65], receipt[65];
     double deadline;
-    unsigned phase, guest_disabled, restart, stored;
+    unsigned phase, guest_disabled, restart, stored, warm_parent;
 };
 static void delivery_reuse_release(VRT_CTX, struct delivery_reuse_plan *);
 struct continuation {
@@ -350,6 +350,7 @@ static int source_retention_capture(VRT_CTX, struct continuation *);
 static int source_retention_current(const struct continuation *);
 static int source_retention_begin(VRT_CTX, struct continuation *);
 static int source_retention_finish(VRT_CTX, struct continuation *);
+static void source_retention_warm_finish(VRT_CTX, struct continuation *);
 static int source_retention_resume(VRT_CTX, struct continuation *);
 static int source_retention_backend(VRT_CTX, struct continuation *, struct task *);
 static void source_retention_free(struct continuation *);
@@ -620,6 +621,8 @@ static int delivery_parse(VRT_CTX, struct continuation *d) {
             d->source_manifest = strdup(source->manifest);
             memcpy(d->source_generation,source->parent->generation,65);
             d->source_deadline = d->prepare_response_time+(double)source->parent->fresh_remaining;
+            if (d->source_retention && d->source_retention->warm_parent)
+                d->source_retention->deadline = d->source_deadline;
             ok = d->source_manifest != NULL;
             /* This existing authenticated refill owner needs the public ESI
              * representation, not a personal rendering. Keep the verified
@@ -1850,6 +1853,7 @@ VCL_INT vmod_delivery_deliver(VRT_CTX, struct vmod_priv *priv, struct vmod_priv 
             !delivery_restore(ctx,d)) { d->phase = D_FAILED; return -1; }
         if (d->warm_parent_only) {
             if (!vmod_guest_warm_public_result(ctx)) { d->phase = D_FAILED; return -1; }
+            source_retention_warm_finish(ctx,d);
             d->phase = D_DELIVERED;
             guest_context(ctx)->warm_delivered = 1;
             return 0; /* Actual stored parent, no private admission/cookie replay. */

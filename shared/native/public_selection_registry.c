@@ -820,7 +820,9 @@ VCL_INT vmod_selection_begin(VRT_CTX, struct vmod_priv *priv,
     pthread_mutex_unlock(&lock);
     snprintf(d->request_id,sizeof(d->request_id),"%" PRIu64,entry->key);
     if (!public_seed_capture(ctx,d)) return -1;
-    if (d->inline_requested && !source_retention_capture(ctx,d)) return -1;
+    if ((d->inline_requested || (g && g->warm_valid && g->warm_public &&
+        (d->source_stage == SOURCE_CAPTURE || d->source_stage == SOURCE_RESOLVER))) &&
+        !source_retention_capture(ctx,d)) return -1;
     d->restart = ctx->req->restarts; d->phase = D_PREPARE;
     if (g && (g->disabled || fallback)) g->fallback_restart = 0;
     http_ForceHeader(ctx->http_req,h_key,d->request_id);
