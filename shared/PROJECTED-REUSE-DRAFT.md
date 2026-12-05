@@ -322,6 +322,14 @@ freshness bounds all remain; use their minimum, never sliding TTL/clock guesses
 or a new duration. Equal semantic refill can rebind only within still-valid real
 grants, not extend an expired grant or turn no-store into retention permission.
 
+For the existing whole-FULL wire, the complete render-input binding above is
+its genuine aggregate FAST admission binding over the complete `recipe.inputs`.
+Each original descriptor remains associated with that same complete binding,
+alongside its individual identity binding and current tag authority. The actual
+producer does not emit per-row render-input extensions on this path. Do not
+require those optional extensions, infer zero inputs from their absence, or
+widen the application wire merely to duplicate the complete aggregate proof.
+
 Artifact key is HMAC-SHA256 with the existing reuseKey over:
 
 ```

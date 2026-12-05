@@ -513,5 +513,6 @@ int delivery_cookie_envelope_parse(const char *body, size_t length,
 #include "delivery_projected_reuse_wire.c"
 #include "delivery_public_semantic.c"
 #include "delivery_projection_artifact.c"
+#include "delivery_projection_grant.c"
 #include "delivery_fragments_wire.c"
 #include "delivery_public_seed_wire.c"

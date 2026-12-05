@@ -271,3 +271,26 @@ source COPY retains the root HTML policy for both private owners. Its paired
 existing privateDocument case retains the actual fresh document CSP/headers and
 leaves the cached public parent unchanged. These checks introduce no header
 override/merge rule or full-reuse grant.
+
+## Portable all-original union and artifact key
+
+The FULL-union codec deterministically binds every original descriptor's real
+cache key/tags, original byte hash/length, identity state/owner/binding and all
+tag revision/generation facts. Descriptor and authority lists have canonical
+sorting. Its complete render-input binding is the genuine aggregate FAST MAC
+over the complete FULL recipe. Individual identity declarations remain required;
+optional per-row render-input extensions are not a new admission requirement.
+BODY alone has no closed cookie-work grant and cannot supply this union.
+
+The artifact key uses the existing reuse key and the agreed separate HMAC domain,
+including actual scope incarnation/revision, policies, FAST representation, real
+recipe/input MAC, union digest and exact template/artifact hashes. It deliberately
+excludes physical/public publication identity so a proven equivalent refill can
+rebind while all genuine current source/private grants and lifetimes still hold.
+This does not extend any natural deadline or grant validity to a different source.
+
+The initial missing-component pair failed. The implemented codec pair passed
+independent exact framing/HMAC, row/tag order invariance, personal/anonymous and
+genuine empty original coverage, changed identity/input/authority/body/cache and
+artifact dimensions, missing aggregate declaration and BODY-only refusal. These
+portable functions create no native identity, object, lookup or replay authority.
