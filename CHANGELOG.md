@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.34 - 2026-12-05
+
+- Support the compatible UltraCache application's complete initial-script source contract. Acquire the actual public include tree once, bind private source rows and script transformations to that request, and compose output through native COPY and negotiated encoding. Basic remains independent of WordPress and does not use ESI.
+- Retain typed script artifacts and original private BODY objects in the existing native private namespace. Repeat delivery requires current owner/input proofs, all original bodies, policy and dependency revisions, actual object hashes and unexpired lifetimes. No expanded private page is shared; real cookie work can decline artifact retention while preserving the original response and BODY caching.
+- Release abandoned source frames, occurrence inventories, COPY output and pending artifact state before verified publication reselection. This fixes a first-request-after-upgrade HTTP 503 without rebasing old analysis to a new request, changing actual visitor cookies, adding retries or purging the server cache.
+- Qualify ordinary and optional parallel ESI with real WordPress printing, separate natural WooCommerce owners and verified nonces. Native/Defer typed HITs and ordinary cold/manual-Warm Delay checks require actual native materialization evidence and no repeat document PHP. Real WordPress updater tests preserve workers and cache state; transitional legacy HITs remain distinct from typed artifact HITs. A real registration change during a cold upgrade can perform two selections/provider renders while reusing one public HTML render. See [qualification and upgrade boundaries](docs/projected-source-reuse.md).
+
 ## 0.24.33 - 2026-12-03
 
 - Negotiate original-Cookie inline selection with compatible UltraCache applications. An eligible cold Shared/Variant request renders through its actual visitor once; optional guest admission still requires matching provider and issuer inputs. A declined guest keeps that visitor's selected private result without another render or public admission. Older applications keep their existing protocol; Basic remains without ESI.

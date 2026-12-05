@@ -106,6 +106,11 @@ With the application connected, the profile provides:
 - **Personal fragment reuse:** complete, valid cached pages and fragments can
   be delivered without calling WordPress prepare/finalize on every HIT.
   Missing, expired or invalidated objects refill through the application.
+- **Script composition across fragments:** with the matching application
+  contract, preserve the original public/private script sources and reuse
+  qualified typed artifacts without storing an expanded private page. Native
+  owner, dependency and lifetime checks still apply. See
+  [source reuse and upgrade behavior](docs/projected-source-reuse.md).
 - **Independent public fragments:** with matching application support, a public
   child can expire and refresh while its cached parent stays reusable.
   See [fragment lifetimes](docs/fragment-lifetimes.md).

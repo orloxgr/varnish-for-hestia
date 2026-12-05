@@ -129,7 +129,61 @@ its passive log reader discarded the engine's quoted, trailing-NUL diagnostic
 format. A finite exact-enum reader correction and a new complete cycle supplied
 the required stage proof; missing diagnostics were never treated as proof.
 
-This checkpoint does not close authored CSP, consent, optional parallel ESI,
-cold/module or late-boundary combinations for the new FULL path. Previous
-BODY-only or codec acceptance does not qualify those combinations. The overall
-application goal and production/default activation remain separate.
+## Release qualification and upgrade behavior
+
+The successor native source `02c136819dacedea6e3f7dc63e3ec8b830207e4d` fixes
+verified publication reselection. Its qualification build produced cookie
+module SHA-256
+`7521a451316e1170d8dd58af9df030d65536e46314843c8eaf859bd74e7194ab`.
+This is a qualification identity, not a binary distributed with the addon:
+installation builds against the server's own SDK.
+
+The changed module passed two actual optional parallel ESI qualification
+scenarios. Real WordPress Native/Defer cycles then passed eight private document
+visits, four typed materializations/HITs and eight accepted natural WooCommerce
+nonces. All four repeat document families performed no PHP/provider/private BODY
+lookup work. Separate ordinary Varnish cold Delay and actual Manual Warm Delay
+cycles passed four private visits and two typed HITs each. Observers include ESI
+descendants as well as native restarts; ordinary AJAX remains separate work.
+
+Earlier isolated application checkpoints separately exercised authored CSP,
+consent ordering, module completion and late/repeated AJAX. Those results remain
+scoped to their actual application/native checkpoints; neither a codec unit test
+nor a browser HIT header substitutes for a current typed artifact proof.
+
+A real WordPress bulk-upgrader test preserved workers, HSH objects and natural
+visitor cookies, with no new-code admin/REST bootstrap before the first visitor.
+The old selected publication became unavailable during its authenticated prepare
+and returned a verified HTTP 409. Reselection now discards the abandoned analysis
+lease before creating its new association/request ID. It preserves the actual
+original Cookie and the one-reselection limit. Eight subsequent real document
+visits completed correctly without the previous HTTP 503; the five observed hot
+HIT families executed no PHP. These were **legacy private HITs**, not typed
+artifact HITs. Existing legacy reuse runs first, and a valid legacy parent need
+not acquire a new raw-source receipt merely to change its diagnostic category.
+
+The separate first anonymous visit to a previously unvisited published URL also
+completed with current output after upgrade. A real registration-authority change
+during its first selection invoked the existing conflict path: two PHP selections
+and two private-provider renders, with the same stored public HTML reused on the
+second selection. This is one public page render, not a provider-once result or a
+typed HIT. No additional retry, reload or purge was introduced to conceal it.
+
+Old generated WordPress early readers cannot execute a newly introduced guard
+before they load the upgraded plugin. Their one-time migration belongs to the
+compatible WordPress plugin's authorized admin/CLI lifecycle. Newer readers can
+fence changed script semantics before reusing fragment parents. This application
+reader migration is distinct from the native reselection fix and does not add
+WordPress or ESI behavior to Basic.
+
+For this release, use UltraCache WordPress
+[3.13.13-dev.1503](https://github.com/orloxgr/ultracache-dev/releases/tag/v3.13.13-dev.1503)
+or a compatible successor for the complete-source path. Complete the companion's
+privileged admin/CLI reader synchronization before exposing the upgraded frontend.
+An arbitrary hot file replacement is not a substitute for that migration.
+
+An earlier custom tar-replacement HTTP 503 is retained as a separate unresolved
+diagnostic boundary. Its logs showed registration oscillation and a native
+prepare rejection but omitted the precise native reason. Neither stale OPcache
+nor stale descriptors were proven for that run; later successful upgrader tests
+do not establish its cause. No production service change was part of these tests.
