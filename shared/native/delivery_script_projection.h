@@ -32,4 +32,12 @@ int delivery_script_projection_parse(const char *, size_t, struct delivery_scrip
 int delivery_script_projection_frame(const struct delivery_script_projection *, unsigned char **, size_t *);
 void delivery_script_projection_free(struct delivery_script_projection *);
 void delivery_script_projection_frame_free(unsigned char *, size_t);
+/* Explicit optional-envelope extraction. Invalid optional plan data is declined
+ * while valid original members survive; malformed JSON/duplicate plan fails.
+ * Complete source format is recognized independently: its plan is mandatory
+ * at the actual native owner. Absence of both extensions returns present=0,
+ * complete_source=0 and no original allocation. No runtime grant is created. */
+int delivery_script_projection_envelope_split(const char *, size_t, char **, size_t *,
+    struct delivery_script_projection **, unsigned *, unsigned *complete_source);
+void delivery_script_projection_envelope_free(char *, size_t);
 #endif

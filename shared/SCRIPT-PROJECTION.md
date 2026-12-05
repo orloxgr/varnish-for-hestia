@@ -1,19 +1,21 @@
 # Initial script projection response contract
 
-Status: agreed integration contract, not an advertised runtime capability.
+Status: fresh-prepare native adoption behind an explicit per-execution receiver
+handshake, without global initial-JavaScript capability activation.
 The production source-frame/original-order COPY path is described in
 `docs/expanded-copy-prototype.md`. A portable C grammar/canonical digest component
-now validates this data, independently of native authority. A dormant native
-binding kernel checks actual sources/derived units after the original COPY is
-sealed; it has no production response caller. Projection response adoption and
-the actual application/native plan transport remain work to complete before
-activation. Basic has no ESI or application dependency.
+validates this data independently of native authority. The native binding kernel
+checks actual sources/derived units after the original COPY is sealed. The
+production prepare response caller adopts an explicitly negotiated plan; actual
+WordPress/native transport, complete script semantics and browser qualification
+remain incomplete. Basic has no ESI or application dependency.
 
 ## Optional original prepare response
 
-`scriptProjection` is optional metadata in the existing authenticated original
-prepare response. It creates no renderer, queue, scheduler, public cache
-permission or second provider execution. Its exact twelve fields are:
+`scriptProjection` extends the existing authenticated original prepare response.
+It creates no renderer, queue, scheduler, public cache permission or second
+provider execution. It is optional for legacy-safe rows and mandatory for the
+explicit complete representation below. Its exact twelve fields are:
 
 ```
 version: 1
@@ -117,14 +119,54 @@ for each derived row sorted by binary UTF-8 unit reference:
 
 Canonical base64 spelling does not enter the digest: actual decoded bytes do.
 Both the original and final COPY stream hashes must be checked before output.
-An invalid optional projection with current original authority falls back to
-original-order owned COPY once. A revoked source refuses before output rather
-than repeating origin work or ordinary ESI acquisition.
+An invalid optional projection over legacy-safe rows with current original
+authority falls back to original-order owned COPY once. Explicit complete rows
+require a valid bound projection; raw complete COPY is not a functional fallback.
+A revoked source refuses before output rather than repeating origin work or
+ordinary ESI acquisition.
+
+## Receiver handshake and source representation
+
+A successful source-context response includes integer `scriptProjectionVersion: 1`
+only alongside the actual owning active source frame. Its original prepare
+execution must still be live, awaiting receipt and exactly bound to the task,
+delivery, scope, request ID and challenge. This is per-execution receiver support,
+not global JavaScript capability advertisement. Source-frame export alone on an
+older adapter does not prove projection support. The application must keep its
+ordinary legacy renderer when this exact integer handshake is absent.
+
+A prepare response containing complete private script families marks the entire
+representation independently of the plan:
+
+```
+scriptSourceFormat: "complete-private-script-source-v1"
+```
+
+This marker is a single string root member, separate from the twelve-field plan.
+Unknown or duplicate format markers and malformed/ambiguous JSON fail the
+envelope. Policy remains independently bound
+in the complete body identity, issued frame and projection. Complete rows can
+contain providers already printed in the parent/sibling, so sending raw complete
+source can duplicate script execution. A Native substitute can also change the
+selected Defer/Delay lane. Neither is an acceptable fallback.
+
+The actual captured prepare owner extracts plan/format before validating its
+original strict envelope. Structurally valid but semantically invalid optional
+plans are declined. Legacy rows retain the exact original COPY once. Complete
+format with a missing, invalid or unbound plan refuses before output, without
+rerendering, retries or lane substitution. Standalone old parser entry points
+still reject these extensions; browser headers do not negotiate them.
+
+The complete format/body key partition is distinct from legacy. Source-frame
+prepares do not capture/publish legacy unprojected whole-page reuse metadata,
+even if a producer supplies a candidate. Existing genuine legacy cached reuse
+remains unchanged. Projected fast admission/replay still requires its own
+current public-context and complete-plan authority.
 
 ## Native binding kernel
 
-`delivery_script_projection_try_bind` is internal and has no ordinary envelope
-adoption, public VCC entry or capability. It runs only after the actual prepare
+`delivery_script_projection_try_bind` is internal and has no public VCC entry
+or global capability. Its negotiated response owner calls it after the actual prepare
 has been captured and accepted and the native original COPY has been sealed,
 before output installation. Parser output alone is insufficient. The kernel
 requires the exact captured frame/context/entry mode/registered policy/scope/
@@ -146,8 +188,10 @@ and the canonical plan digest are verified. Final delivery checks the projected
 program and original native objects/accepted body pointers again. No derived
 bytes receive public cache or legacy whole-page reuse admission.
 
-Failure leaves the original sealed state intact, with metadata ownership still
-at the caller. Success transfers ownership to the projected state. A private
+Failure leaves the original sealed source state intact, with metadata ownership
+still at the caller. This is a safe client fallback only for legacy-safe rows;
+the explicit complete format must refuse rather than emit it. Success transfers
+ownership to the projected state. A private
 export-only qualification producer constructed plans from actual owned native
 units and accepted terminal rows and round-tripped them through the portable
 wire parser. Native identity/gzip delivery and private derived replacement
@@ -162,8 +206,11 @@ separate evidence, not passing qualification.
 These are synthetic-application/native-kernel component checks. Actual complete
 WordPress script-source fallback, authenticated projection emission/adoption,
 full registry insertion origins and browser execution still need end-to-end
-qualification. The existing original-order production caller continues to work
-without any adopted projection. The dormant kernel changes no Basic behavior.
+qualification. Actual production adoption cases with a synthetic signed
+application exercised identity/gzip plans through the real prepare JSON without
+native injection hooks; malformed legacy plans retained original output, while
+missing/invalid/unbound complete plans refused without a second render. This
+does not establish real script execution semantics. Basic behavior is unchanged.
 
 ## Remaining cached-reuse integration
 

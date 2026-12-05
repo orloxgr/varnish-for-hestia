@@ -19,6 +19,9 @@ void delivery_script_projection_free(struct delivery_script_projection *p) {
 void delivery_script_projection_frame_free(unsigned char *bytes, size_t length) {
     delivery_reuse_frame_free(bytes,length);
 }
+void delivery_script_projection_envelope_free(char *bytes, size_t length) {
+    delivery_reuse_frame_free((unsigned char *)bytes,length);
+}
 static int script_text(struct reader *r, char **output) {
     struct text value;
     return string(r,&value) && value.length && value.length <= UINT32_MAX &&
@@ -237,4 +240,63 @@ int delivery_script_projection_parse(const char *json, size_t length, struct del
 failed:
     delivery_reuse_frame_free(frame,frame_length); delivery_reuse_frame_free((unsigned char *)r.buffer,r.length);
     delivery_script_projection_free(p); return 0;
+}
+int delivery_script_projection_envelope_split(const char *body, size_t length,
+    char **original, size_t *original_length, struct delivery_script_projection **projection, unsigned *present,
+    unsigned *complete_source) {
+    struct reader r;
+    struct reuse_frame wire = {NULL,0,0};
+    size_t fields = 0, start = 0, plan_length = 0;
+    unsigned plans = 0, sources = 0;
+    int valid = 0;
+    if (!original || !original_length || !projection || !present || !complete_source) return 0;
+    *original = NULL; *original_length = 0; *projection = NULL; *present = 0;
+    *complete_source = 0;
+    if (!body || !length || !reuse_reader(body,length,&r)) return 0;
+    if (!take(&r,'{') || !reuse_append(&wire,"{",1)) goto done;
+    if (!take(&r,'}')) for (;;) {
+        struct text key;
+        size_t member, value;
+        whitespace(&r); member = r.offset;
+        if (!string(&r,&key) || !take(&r,':')) goto done;
+        /* string() owns its mutable scan buffer; never hand that decoded JSON
+         * to the independent parser or to the original envelope owner. */
+        int is_plan = equal(key,"scriptProjection"), is_source = equal(key,"scriptSourceFormat");
+        whitespace(&r); value = r.offset;
+        if (is_source) {
+            struct text format;
+            if (++sources != 1 || !string(&r,&format) || !equal(format,"complete-private-script-source-v1")) goto done;
+        } else if (!reuse_skip_value(&r)) goto done;
+        if (is_plan) {
+            if (++plans != 1) goto done;
+            start = value; plan_length = r.offset-value;
+        } else if (!is_source) {
+            if ((fields && !reuse_append(&wire,",",1)) || !reuse_append(&wire,body+member,r.offset-member)) goto done;
+            ++fields;
+        }
+        if (take(&r,'}')) break;
+        if (!take(&r,',')) goto done;
+    }
+    whitespace(&r);
+    if (r.offset != length || !reuse_append(&wire,"}",1)) goto done;
+    if (plans || sources) {
+        /* Optional semantic/parser/allocation refusal does not invalidate the
+         * independently valid original envelope. Its owner still validates it. */
+        if (plans) (void)delivery_script_projection_parse(body+start,plan_length,projection);
+        *original_length = wire.length;
+        if (!reuse_append(&wire,"",1)) goto done;
+        *original = (char *)wire.bytes; wire.bytes = NULL; wire.length = 0;
+        *present = plans;
+        *complete_source = sources;
+    }
+    valid = 1;
+done:
+    delivery_reuse_frame_free(wire.bytes,wire.length);
+    delivery_reuse_frame_free((unsigned char *)r.buffer,r.length);
+    if (!valid) {
+        delivery_script_projection_envelope_free(*original,*original_length); *original = NULL; *original_length = 0;
+        delivery_script_projection_free(*projection); *projection = NULL; *present = 0;
+        *complete_source = 0;
+    }
+    return valid;
 }
