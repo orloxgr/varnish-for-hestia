@@ -14,6 +14,7 @@
 #include "delivery_public_inventory.h"
 #include "delivery_public_view.h"
 #include "delivery_copy_program.h"
+#include "delivery_script_projection.h"
 
 /* Separate top-request eligibility storage does not create a continuation. */
 static const char guest_top_token;
@@ -42,6 +43,7 @@ static struct delivery_source_frame *source_frame_reply_copy_locked(const struct
 static int source_frame_json(struct vsb *, const struct delivery_source_frame *);
 static int source_composition_prepare(VRT_CTX, struct continuation *);
 static int source_composition_finish(VRT_CTX, struct continuation *, struct vmod_priv *);
+static int script_projection_current(VRT_CTX, struct continuation *, const struct delivery_copy_state *);
 static void delivery_copy_state_free(struct delivery_copy_state *);
 static int delivery_copy_active(VRT_CTX);
 static int copy_encode_active(VRT_CTX);
@@ -1970,3 +1972,4 @@ int vmod_delivery_event(VRT_CTX, struct vmod_priv *priv, enum vcl_event_e event)
 #include "delivery_source_frame.c"
 #include "delivery_source_manifest_runtime.c"
 #include "delivery_source_composition.c"
+#include "delivery_script_projection_runtime.c"

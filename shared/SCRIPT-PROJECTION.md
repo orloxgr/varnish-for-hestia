@@ -3,10 +3,11 @@
 Status: agreed integration contract, not an advertised runtime capability.
 The production source-frame/original-order COPY path is described in
 `docs/expanded-copy-prototype.md`. A portable C grammar/canonical digest component
-now validates this data, independently of native authority. The projection
-response adoption, live source/derived-unit binding and actual application/native
-plan transport remain work to complete before activation. Basic has no ESI or
-application dependency.
+now validates this data, independently of native authority. A dormant native
+binding kernel checks actual sources/derived units after the original COPY is
+sealed; it has no production response caller. Projection response adoption and
+the actual application/native plan transport remain work to complete before
+activation. Basic has no ESI or application dependency.
 
 ## Optional original prepare response
 
@@ -53,7 +54,7 @@ references/full use and the canonical digest. Independent unchanged application
 vectors verify byte-for-byte canonical framing, including UTF-8 derived bodies
 and references. Parser success does not prove a source frame is current, an
 origin is contiguous, source bytes are visible, or source/final COPY hashes are
-true. The future live binding owner must prove all those facts against actual
+true. The native binding owner must prove all those facts against actual
 native/public and accepted private rows before any output.
 
 Each derived row has exactly these fields:
@@ -119,6 +120,50 @@ Both the original and final COPY stream hashes must be checked before output.
 An invalid optional projection with current original authority falls back to
 original-order owned COPY once. A revoked source refuses before output rather
 than repeating origin work or ordinary ESI acquisition.
+
+## Native binding kernel
+
+`delivery_script_projection_try_bind` is internal and has no ordinary envelope
+adoption, public VCC entry or capability. It runs only after the actual prepare
+has been captured and accepted and the native original COPY has been sealed,
+before output installation. Parser output alone is insufficient. The kernel
+requires the exact captured frame/context/entry mode/registered policy/scope/
+manifest and complete current original native sources and terminal private rows.
+
+Every source span resolves through the issued unit/occurrence references to the
+actual original COPY binding, generation, public/private role, whole-body hash
+and exact visible slice hash. Derived origins must walk one contiguous interval
+of the original ordered output steps, including native public/private boundaries;
+independently valid but disconnected slices do not qualify. Native storage block
+boundaries may split a continuous visible interval. Hidden ESI syntax remains
+ineligible for output.
+
+The projected state owns immutable source copies, private derived units and the
+parsed plan, retaining the entire original binding state as its current-source
+and provenance ledger. Omitted source units remain checked. Private derived
+authority binds the frame, plan and origin. Both original/final stream hashes
+and the canonical plan digest are verified. Final delivery checks the projected
+program and original native objects/accepted body pointers again. No derived
+bytes receive public cache or legacy whole-page reuse admission.
+
+Failure leaves the original sealed state intact, with metadata ownership still
+at the caller. Success transfers ownership to the projected state. A private
+export-only qualification producer constructed plans from actual owned native
+units and accepted terminal rows and round-tripped them through the portable
+wire parser. Native identity/gzip delivery and private derived replacement
+passed. Re-sealed wrong-frame, noncontiguous-origin, hidden-ESI and wrong-final-
+stream plans retained the original output once. Corrupted final COPY was refused.
+An actual native ban after binding was caught at final filter initialization:
+the native processor refused before any HTTP response bytes and closed the
+connection, with unchanged running child/manager IDs and no panic. This late
+native refusal is not an HTTP 503 guarantee. Earlier fixture failures remain
+separate evidence, not passing qualification.
+
+These are synthetic-application/native-kernel component checks. Actual complete
+WordPress script-source fallback, authenticated projection emission/adoption,
+full registry insertion origins and browser execution still need end-to-end
+qualification. The existing original-order production caller continues to work
+without any adopted projection. The dormant kernel changes no Basic behavior.
 
 ## Remaining cached-reuse integration
 

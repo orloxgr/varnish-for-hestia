@@ -302,8 +302,10 @@ call is unchanged; its existing delivery VMOD function receives automatic VCL
 private state for that owned backend. No acceptable supported encoding returns
 HTTP 406. Late source invalidation refuses output without another provider run.
 This gives later optional planner refusal an original-order output path; the
-portable projection grammar/digest component is separate; adopting that response
-and binding transformed/derived units to actual source authority are unfinished.
+portable projection grammar/digest and dormant native binding kernel are
+separate; adopting that response through the actual application/native path is
+unfinished. The kernel's ownership/provenance checks and component qualification
+are described in [the projection contract](../shared/SCRIPT-PROJECTION.md).
 
 An uninstrumented full native build exercised this actual control/freeze/bind/
 COPY path with a synthetic signed producer and fragment caching OFF: identity,
@@ -320,7 +322,8 @@ application decoder and of frontend gzip alone.
 This integration covers a selected raw-parent HIT followed by a fresh prepare
 after a genuine reuse miss. The initial cold inline result and successful reuse
 fast path still need separately bound whole-document JavaScript projection.
-The actual WordPress/native transport/decoder/plan path and derived private
-units remain unfinished and unadvertised. A source-frame-only analysis lease
+The actual WordPress/native transport/decoder/plan path and production adoption
+of derived private units remain unfinished and unadvertised. A source-frame-only
+analysis lease
 never changes private cache permission or grants shared admission. Basic has
 neither ESI nor an application dependency.
