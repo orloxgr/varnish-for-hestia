@@ -69,3 +69,26 @@ authority. They do not prove full artifact replay, hot-HIT behavior, semantic
 header identity, eviction/refill behavior or projected pESI support. Those are
 separate implementation and acceptance steps. No release, live installation or
 default feature activation is part of this checkpoint.
+
+## Dormant semantic framing helpers
+
+A subsequent C138 isolated installed-SDK build and exactly two portable methods
+qualified the proposed per-node representation/header frames. The representation
+uses the explicitly supplied actual binary selected digest and binary Vary,
+under its own domain. Header framing consumes only fields explicitly selected by
+the owning caller: it has no independent selection policy or exclusions.
+
+Independent vectors and mutation controls cover exact binary bytes, separate hash
+domains, field-name case/order, outer OWS, repeated CSP value order, changed
+nonce/charset/unknown forwarded fields, invalid names/CRLF/control bytes and
+duplicate ownership of Content-Type. Both methods passed. Source archive:
+`c553ea12517176c98e9f37c69746cb895ef78348b6798267b9f0e0e96227d6ce`;
+module: `4af8b304a213bc40a84897e1bae75c4114733edb07ad82ab645b3f23df8c4632`;
+private evidence: `46e2a5b76be6b962a3247263aa005145df9535ad45cb14207ed5469749f3bde0`.
+Shared services were unchanged, no owned references remained, and guarded cleanup
+completed after evidence export.
+
+These helpers have no native caller and do not produce `publicSemanticContext`.
+Actual same-frozen-tree traversal and existing native final-header selection
+integration remain pending. A frame function taking caller-supplied values is
+neither proof of native capture nor permission to reuse final document headers.

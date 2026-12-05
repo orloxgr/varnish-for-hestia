@@ -185,9 +185,47 @@ unchanged; hidden ESI syntax never becomes output. Exclude physical VXIDs, reque
 frame IDs, compressed/gzip storage offsets and vector addresses from this digest.
 Changed decoded bytes/topology/scope/variant/policy must miss or fail current proof.
 
-Header framing/filter is an explicit open point: bind actual forwarded CSP,
-content and representation semantics without turning freshness/transport fields
-into identities. PHP echoes native semantic metadata; it never invents it.
+The per-node stable representation uses the actual selected native pin digest
+and actual binary `OA_VARY`, not the existing inventory's physical representation
+(which additionally binds raw packed headers). SHA-256 framing is:
+
+```
+LP("ultracache-public-semantic-representation-v1")
+LP(actual selected 32-byte digest) LP(actual binary OA_VARY; empty if absent)
+```
+
+The existing BODY base representation and current frame/receipt stay unchanged.
+The root's actual selected forwarded HTML header semantics are separate from
+private prepare JSON's media type and later final-document headers. Public child
+headers do not become parent CSP/content headers: the existing COPY owner only
+forwards their real issuer fields. Do not bind a child's unforwarded CSP to the
+document semantic identity or mistake excluding it for permission to skip an issuer.
+
+Use the existing final-header selection owner/filter, not a second header
+denylist. Canonicalize only the selected semantic fields: lowercase ASCII field
+names, group names in lexical order, keep repeated values in their actual order,
+trim only leading/trailing SP/HTAB in values. Preserve internal whitespace, value
+case, quoting and separate fields; never comma-fold. Unknown forwarded names
+remain bound. Invalid names, control characters or duplicate ownership of HTML
+Content-Type fail framing. SHA-256 framing is:
+
+```
+LP("ultracache-forwarded-semantic-headers-v1") U32(1)
+LP(actual final HTML Content-Type including charset; empty only if absent)
+U32(selectedFieldCount) [LP(lowercase name) LP(trimmed exact value)]*
+```
+
+The dormant portable helpers frame only explicitly supplied selected fields;
+they do not call the native selector, inspect packed headers, produce a public
+tree digest or grant replay. Runtime integration must retain the existing
+operational/hop/freshness/encoding/length/internal exclusions under their actual
+owner. PHP echoes native semantic metadata; it never invents it.
+
+Actual final prepare headers remain independently authoritative. A full artifact
+must qualify/retain those exact final headers and their current document-local
+CSP/nonce lifecycle, including root/prepare divergence. A public-source digest
+cannot prove that evidence. Missing evidence declines only full replay while
+preserving actual prepare/original-body delivery; CSP alone is not a blanket veto.
 
 ## Native-owned typed private artifact
 
