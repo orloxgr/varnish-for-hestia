@@ -70,7 +70,8 @@ static int source_composition_seal(VRT_CTX, struct continuation *d) {
     if (!frame) return 0;
     if (d->copy_state) return delivery_copy_current(ctx,d) ? 1 : -1;
     pthread_mutex_lock(&lock);
-    current = frame->phase == SOURCE_FRAME_CAPTURED && source_frame_registry_current_locked(d);
+    current = (frame->phase == SOURCE_FRAME_CAPTURED ||
+        (frame->phase == SOURCE_FRAME_RETAINED && projected_artifact_retained_locked(d))) && source_frame_registry_current_locked(d);
     memcpy(policy,frame->javascript_policy,65);
     pthread_mutex_unlock(&lock);
     if (!current || d->phase != D_DELIVERED || !delivery_copy_begin(ctx,d,policy) ||

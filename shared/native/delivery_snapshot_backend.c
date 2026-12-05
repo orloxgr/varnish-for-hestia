@@ -74,7 +74,9 @@ static enum vfp_status delivery_snapshot_pull(struct vfp_ctx *vc, struct vfp_ent
     entry = stream ? delivery_entry(stream->key) : NULL;
     d = entry ? entry->delivery : NULL;
     if (d && stream->fragment_url) {
-        f = delivery_fragment_named(d,stream->fragment_url);
+        f = projected_artifact_source(d,stream->fragment_url);
+        if (f && projected_artifact_source_owned(d,f->url,f->cache_key)) { body = f->html; size = f->length; }
+        else f = delivery_fragment_named(d,stream->fragment_url);
         if (f && ((f->cache_key && f->cache_ttl) || (f->public_seed && public_seed_source(NULL,d,f))) &&
             (!source_body_candidate(d) || source_body_source_owned(d,f->url,f->cache_key))) { body = f->html; size = f->length; }
     } else if (source_retention_filling(d)) {
@@ -128,8 +130,20 @@ static int delivery_snapshot_gethdrs(VRT_CTX, VCL_BACKEND backend) {
     pthread_mutex_lock(&lock);
     entry = delivery_entry(*(uint64_t *)priv->priv);
     d = entry ? entry->delivery : NULL;
-    fragment = is_private ? delivery_fragment_named(d,ctx->http_bereq->hd[HTTP_HDR_URL].b) : NULL;
-    if (is_private && fragment && fragment->public_seed) {
+    fragment = is_private ? projected_artifact_source(d,ctx->http_bereq->hd[HTTP_HDR_URL].b) : NULL;
+    if (is_private && fragment) {
+        if (!projected_artifact_source_owned(d,fragment->url,fragment->cache_key)) failed = 1;
+        else {
+            http_PutResponse(ctx->http_beresp,"HTTP/1.1",200,"OK");
+            http_ForceHeader(ctx->http_beresp,H_Content_Type,"application/octet-stream");
+            http_ForceHeader(ctx->http_beresp,private_object,"1");
+            http_ForceHeader(ctx->http_beresp,HDR("X-SCP-Projection-Object"),
+                strstr(fragment->url,"/artifact/") ? "artifact-v1" : "metadata-v1");
+            http_ForceHeader(ctx->http_beresp,private_tags,fragment->cache_tags);
+            remaining = fmax(0,floor(fragment->cache_deadline-ctx->now));
+            http_PrintfHeader(ctx->http_beresp,"Cache-Control: public, max-age=%.0f",remaining);
+        }
+    } else if (is_private && (fragment = delivery_fragment_named(d,ctx->http_bereq->hd[HTTP_HDR_URL].b)) && fragment->public_seed) {
         const struct delivery_header *header;
         if (!public_seed_source(ctx,d,fragment)) failed = 1;
         else {
@@ -373,12 +387,16 @@ VCL_BACKEND vmod_delivery_private_backend(VRT_CTX, struct vmod_priv *task_priv, 
     http_GetHdr(ctx->http_bereq,h_private_key,&key);
     pthread_mutex_lock(&lock);
     entry = delivery_entry(task->key);
-    f = entry && entry->delivery && (entry->delivery->phase == D_DELIVERED || entry->delivery->fragment_batch || entry->delivery->phase == D_SOURCE_BODY_OBJECT)
-        ? delivery_fragment_named(entry->delivery,ctx->http_bereq->hd[HTTP_HDR_URL].b) : NULL;
-    valid = f && f->cache_key && f->cache_ttl && key && !strcmp(f->cache_key,key);
-    if (valid && source_body_candidate(entry->delivery)) valid = source_body_source_owned(entry->delivery,f->url,key);
-    if (valid && entry->delivery->fragment_batch)
-        valid = fragment_source_owned(entry->delivery,f->url,key);
+    f = entry && entry->delivery ? projected_artifact_source(entry->delivery,ctx->http_bereq->hd[HTTP_HDR_URL].b) : NULL;
+    if (f) valid = key && projected_artifact_source_owned(entry->delivery,f->url,key);
+    else {
+        f = entry && entry->delivery && (entry->delivery->phase == D_DELIVERED || entry->delivery->fragment_batch || entry->delivery->phase == D_SOURCE_BODY_OBJECT)
+            ? delivery_fragment_named(entry->delivery,ctx->http_bereq->hd[HTTP_HDR_URL].b) : NULL;
+        valid = f && f->cache_key && f->cache_ttl && key && !strcmp(f->cache_key,key);
+        if (valid && source_body_candidate(entry->delivery)) valid = source_body_source_owned(entry->delivery,f->url,key);
+        if (valid && entry->delivery->fragment_batch)
+            valid = fragment_source_owned(entry->delivery,f->url,key);
+    }
     if (!valid && entry && entry->delivery && entry->delivery->fragment_batch)
         VSLb(ctx->vsl,SLT_Debug,"uc-fragments source-rejected phase=%d body=%d key=%d authority=%d",
             (int)entry->delivery->phase,f != NULL,key != NULL,f && fragment_authority_current(entry->delivery,f));
@@ -398,6 +416,16 @@ VCL_BOOL vmod_delivery_private_source(VRT_CTX) {
     if (!priv || !priv->priv) return 0;
     pthread_mutex_lock(&lock);
     entry = delivery_entry(*(uint64_t *)priv->priv);
+    f = entry && entry->delivery ? projected_artifact_source(entry->delivery,ctx->http_bereq->hd[HTTP_HDR_URL].b) : NULL;
+    if (f) {
+        valid = projected_artifact_source_owned(entry->delivery,f->url,f->cache_key) &&
+            http_GetStatus(ctx->http_beresp) == 200 && !http_CountHdr(ctx->http_beresp,H_Set_Cookie) &&
+            !http_CountHdr(ctx->http_beresp,h_set_cookie2);
+        remaining = f->cache_deadline-ctx->now;
+        pthread_mutex_unlock(&lock);
+        if (!valid) { VRT_l_beresp_uncacheable(ctx,1); VRT_l_beresp_ttl(ctx,0); return 1; }
+        VRT_l_beresp_ttl(ctx,fmax(0,remaining)); return 1;
+    }
     if (entry && entry->delivery && public_seed_named(entry->delivery,ctx->http_bereq->hd[HTTP_HDR_URL].b)) {
         pthread_mutex_unlock(&lock); return 0;
     }

@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Same TOP owner, original complete private rows and existing native objects.
- * No whole-page discovery, renderer, cookie replay or derived-byte admission.
+ * Individual original BODY admission stays independent from typed artifacts.
  */
 #if defined(UC_NATIVE_PUBLIC_PROBE) && defined(UC_NATIVE_PRIVATE_REUSE)
+#include "delivery_projection_artifact.h"
+#include "delivery_projection_grant.h"
 struct source_body_admission {
     struct delivery_source_body_context context;
     char native_representation[65];
@@ -10,15 +12,85 @@ struct source_body_admission {
     struct delivery_projected_reuse_candidate *projected;
     char combined_representation[65], body_binding[65], fast_binding[65];
     struct delivery_reuse_record *record;
+    struct delivery_reuse_record *full_record; /* current FULL leaf; never sufficient without native object proof */
+    struct delivery_projection_artifact *artifact;
+    struct fields *artifact_headers; /* effective selected HTML owner, not prepare JSON */
+    char *artifact_content_type;
+    struct fields *prepare_headers; /* observed transport; never forwarded as HTML headers */
+    char *prepare_content_type;
+    unsigned prepare_context_captured, prepare_cookie_work;
+    char *full_wire;
+    size_t full_wire_length;
+    struct delivery_fragment *artifact_source, *commit_source;
+    struct delivery_reuse_plan *artifact_pins;
+    struct objcore *artifact_object, *commit_object;
+    char metadata_key[65], prepare_digest[65];
+    double artifact_deadline;
+    unsigned artifact_attempted, artifact_stage, retained;
+    char artifact_union[65], artifact_key[65];
     struct delivery_reuse_admitted_fragment *cursor;
     const char *resume_uri; /* owned by this continuation's record/metadata URI */
     unsigned attempted, restart;
 };
-static void source_body_free(struct source_body_admission *s) {
+static void source_body_free(VRT_CTX, struct source_body_admission *s) {
     if (!s) return;
     delivery_source_body_candidate_free(s->proposal);
     delivery_projected_reuse_candidate_free(s->projected);
+    delivery_projection_artifact_free(s->artifact);
+    delivery_reuse_record_free(s->full_record);
+    clear_fields(s->artifact_headers); free(s->artifact_content_type);
+    clear_fields(s->prepare_headers); free(s->prepare_content_type);
+    free(s->full_wire);
+    delivery_free_fragments(s->artifact_source); delivery_free_fragments(s->commit_source);
+    delivery_reuse_release(ctx,s->artifact_pins);
+    if (s->artifact_object) (void)HSH_DerefObjCore(ctx->req->wrk,&s->artifact_object);
+    if (s->commit_object) (void)HSH_DerefObjCore(ctx->req->wrk,&s->commit_object);
     delivery_reuse_record_free(s->record); free(s);
+}
+/* Only the real original-root frontend calls this after its actual binding
+ * kernel succeeds. The internal finalizer URI cannot recreate that context.
+ * This is request-owned pending data, not persistent/replay permission. */
+static void source_body_artifact_capture(VRT_CTX, struct continuation *d) {
+    struct source_body_admission *s = d ? d->source_body : NULL;
+    const struct delivery_copy_state *copy = d ? d->copy_state : NULL;
+    const struct delivery_source_frame *frame = d ? d->source_frame : NULL;
+    const struct delivery_copy_program *original = copy && copy->original ? copy->original->program : NULL;
+    struct delivery_projection_reference *refs = NULL;
+    struct delivery_projection_artifact *artifact = NULL;
+    struct fields *headers = NULL;
+    const char *content_type = NULL;
+    char *type = NULL;
+    struct delivery_source_frame observed;
+    size_t i;
+    if (!s || s->artifact || !s->projected || !s->projected->eligible ||
+        !s->prepare_context_captured || s->prepare_cookie_work ||
+        !d->script_source_complete || !original || !copy->projection || !frame ||
+        !public_policy(frame->semantic_context) || strcmp(copy->projection_digest,s->projected->plan_digest) ||
+        original->unit_count != frame->count || original->unit_count > SIZE_MAX/sizeof(*refs) ||
+        !delivery_copy_current(ctx,d) || !(refs = calloc(original->unit_count,sizeof(*refs)))) goto done;
+    /* Bind the effective HTML owner at this actual root, independently from
+     * the JSON transport. A per-response nonce/header change cannot inherit
+     * the earlier public semantic digest merely because its body is equal. */
+    observed = *frame;
+    if (!source_frame_semantic_context(ctx,d,&observed) || strcmp(observed.semantic_context,frame->semantic_context)) goto done;
+    for (i = 0; i < original->unit_count; ++i) {
+        size_t occurrence = original->units[i].occurrence;
+        if (occurrence >= frame->count || original->units[i].private_unit != frame->units[occurrence].private_unit ||
+            strcmp(original->units[i].generation,frame->units[occurrence].generation)) goto done;
+        refs[i].unit = frame->units[occurrence].unit_ref;
+        refs[i].occurrence = frame->units[occurrence].occurrence_ref;
+    }
+    if (http_CountHdr(ctx->http_resp,H_Content_Type) > 1 ||
+        !delivery_document_headers(ctx->http_resp,&headers,0)) goto done;
+    http_GetHdr(ctx->http_resp,H_Content_Type,&content_type);
+    type = strdup(content_type ? content_type : "");
+    if (!type || !delivery_projection_artifact_collect(original,copy->program,refs,original->unit_count,
+        copy->projection,frame->semantic_context,&artifact) || !delivery_copy_current(ctx,d)) goto done;
+    s->artifact = artifact; artifact = NULL; s->artifact_headers = headers; headers = NULL;
+    s->artifact_content_type = type; type = NULL;
+    VSLb(ctx->vsl,SLT_Debug,"uc-projection artifact=captured");
+done:
+    free(refs); free(type); clear_fields(headers); delivery_projection_artifact_free(artifact);
 }
 /* Actor lock held. No HSH/native lookup from a control worker. */
 static int source_body_context_locked(const struct continuation *d, struct delivery_source_body_context *c) {
@@ -33,8 +105,8 @@ static int source_body_context_locked(const struct continuation *d, struct deliv
     memcpy(c->publication,d->reuse_publication,65);
     return delivery_source_body_representation(f->javascript_policy,f->context,representation,c->representation);
 }
-/* The authenticated owning operation negotiates the implemented v2 metadata
- * receiver only. No global capability, artifact storage or hot-HIT permission. */
+/* Only the separately registered owning source operation negotiates v2.
+ * Its actual candidate/FULL settlement and native object proofs are separate. */
 static int source_body_projected_context_locked(const struct continuation *d, struct delivery_projected_reuse_context *c) {
     struct delivery_source_body_context body;
     const struct delivery_source_frame *f = d ? d->source_frame : NULL;
@@ -125,7 +197,6 @@ static void source_body_capture(VRT_CTX, struct continuation *d, const char *wir
     size_t frame_length = 0;
     char evidence[65];
     int valid = 0;
-    (void)ctx;
     if (d->source_body || !d->script_source_complete || !d->script_projection_pending) goto done;
     if (delivery_source_body_candidate_parse(wire,length,&p)) {
         candidate = p->candidate; proposed_context = &p->context;
@@ -147,7 +218,28 @@ static void source_body_capture(VRT_CTX, struct continuation *d, const char *wir
     if (delivery_reuse_input_projection(candidate->recipe->inputs,
         (const unsigned char *)delivery_personal_cookie(d),strlen(delivery_personal_cookie(d)),&frame,&frame_length) != DELIVERY_REUSE_INPUT_OK ||
         !(s = calloc(1,sizeof(*s)))) goto done;
+    /* Observe the actual owning prepare response. A producer's cookie-work
+     * assertion alone cannot authorize skipping a future prepare. Header
+     * allocation failure declines only the optional projected artifact. */
+    if (http_CountHdr(ctx->http_resp,H_Content_Type) <= 1 &&
+        delivery_document_headers(ctx->http_resp,&s->prepare_headers,0)) {
+        const char *type = NULL;
+        http_GetHdr(ctx->http_resp,H_Content_Type,&type);
+        s->prepare_content_type = strdup(type ? type : "");
+        s->prepare_context_captured = s->prepare_content_type != NULL;
+    }
     pthread_mutex_lock(&lock);
+    if (!d->association.owner || d->association.owner->delivery != d) s->prepare_context_captured = 0;
+    else {
+        const struct fields *field;
+        s->prepare_cookie_work = http_CountHdr(ctx->http_resp,H_Set_Cookie) ||
+            http_CountHdr(ctx->http_resp,h_set_cookie2);
+        /* Backend handoff has already removed issuers from http_resp. Their
+         * real request-owned fields remain authoritative until final output. */
+        for (field = d->association.owner->fields; field; field = field->next)
+            if (delivery_header_name(field->line,"Set-Cookie") || delivery_header_name(field->line,"Set-Cookie2"))
+                s->prepare_cookie_work = 1;
+    }
     scope = delivery_reuse_current_scope(d);
     if (scope && source_body_context_locked(d,&context) && delivery_source_body_context_equal(&context,proposed_context)) {
         struct delivery_reuse_context page = {d->site,d->host,scope->scope,public_registry_epoch,
@@ -173,7 +265,7 @@ static void source_body_capture(VRT_CTX, struct continuation *d, const char *wir
     }
     pthread_mutex_unlock(&lock);
 done:
-    source_body_free(s); delivery_source_body_candidate_free(p); delivery_projected_reuse_candidate_free(projected);
+    source_body_free(ctx,s); delivery_source_body_candidate_free(p); delivery_projected_reuse_candidate_free(projected);
     delivery_reuse_frame_free(frame,frame_length);
 }
 static int source_body_schedule(VRT_CTX, struct vmod_priv *priv, struct continuation *d) {
@@ -185,15 +277,17 @@ static int source_body_schedule(VRT_CTX, struct vmod_priv *priv, struct continua
     s->attempted = 1;
     /* A real complete-source native binding precedes any persistence. This
      * seals the original ledger/plan but installs no output filter yet. */
-    d->phase = D_DELIVERED; sealed = source_composition_seal(ctx,d); d->phase = D_READY;
+    d->phase = D_DELIVERED; sealed = source_composition_seal(ctx,d);
+    if (sealed == 1) source_body_artifact_capture(ctx,d);
+    d->phase = D_READY;
     if (sealed != 1) return -1;
     pthread_mutex_lock(&lock); current = source_body_current_locked(d); pthread_mutex_unlock(&lock);
     if (!current) return 0;
     for (row = source_body_candidate(d)->recipe->fragments; row; row = row->next) ++rows;
     /* One extra native object lookup per real eligible row; the existing
      * finalizer reserves its own metadata/parent transitions below. */
-    if (ctx->req->max_restarts > UINT_MAX-2 || rows > UINT_MAX-ctx->req->max_restarts-2 ||
-        !delivery_request_restarts(ctx,ctx->req->max_restarts+(unsigned)rows)) return 0;
+    if (ctx->req->max_restarts > UINT_MAX-4 || rows > UINT_MAX-ctx->req->max_restarts-4 ||
+        !delivery_request_restarts(ctx,ctx->req->max_restarts+(unsigned)rows+2)) return 0;
     return delivery_reuse_schedule(ctx,priv,d);
 }
 static int source_body_record_bytes(const struct continuation *d, const struct delivery_reuse_record *record) {
@@ -202,7 +296,7 @@ static int source_body_record_bytes(const struct continuation *d, const struct d
     if (!record) return 0;
     for (row = record->fragments; row; row = row->next) {
         const struct delivery_fragment *f = delivery_fragment_named(d,row->url);
-        if (!f || f->length != row->source_byte_length || !source_body_selected(d,f) ||
+        if (!f || f->length != row->source_byte_length || (source_body_candidate(d) && !source_body_selected(d,f)) ||
             !delivery_selection_digest((const unsigned char *)f->html,f->length,digest) || strcmp(digest,row->source_body_sha256)) return 0;
     }
     return 1;
@@ -222,6 +316,7 @@ static int source_body_next(VRT_CTX, struct continuation *d) {
     if (s->cursor && current && ctx->req->restarts < UINT_MAX) {
         s->restart = ctx->req->restarts+1; d->phase = D_SOURCE_BODY_OBJECT; return 1;
     }
+    if (current && !s->cursor && projected_artifact_schedule(ctx,d)) return 1;
     s->cursor = NULL; d->phase = D_FINALIZE_RETURN;
     d->reuse_final_restart = ctx->req->restarts+1; return 1;
 }
@@ -246,12 +341,25 @@ static int source_body_finish(VRT_CTX, struct continuation *d) {
                     full_valid = source_body_current_locked(d) &&
                         delivery_reuse_record_current_for(d,projected->projection,delivery_reuse_current_scope(d),1,NULL,
                             s->projected->fast.representation,s->fast_binding) && source_body_record_bytes(d,projected->projection);
+                    if (full_valid && s->artifact) {
+                        const struct reuse_scope *scope = delivery_reuse_current_scope(d);
+                        if (scope && delivery_projection_union_digest(projected->projection,s->artifact_union) &&
+                            delivery_projection_artifact_key(scope->reuse_key,projected->projection,s->artifact_union,
+                                s->artifact->template_digest,s->artifact->sha256,s->artifact_key)) {
+                            delivery_reuse_record_free(s->full_record);
+                            s->full_record = projected->projection; projected->projection = NULL;
+                            s->full_wire = malloc(d->length);
+                            if (s->full_wire) { memcpy(s->full_wire,d->body,d->length); s->full_wire_length = d->length; }
+                        }
+                    }
                     pthread_mutex_unlock(&lock);
                 }
-                /* Full facts are checked separately, then always freed. There
-                 * is no artifact writer/discovery/hot-HIT route in this bridge. */
-                VSLb(ctx->vsl,SLT_Debug,"uc-source-projected full=%s",!projected->projection ? "absent" :
-                    full_valid ? "validated-unused" : "declined-unused");
+                /* This pending FULL is not a commit. All original objects and
+                 * the typed artifact must still qualify in the native store;
+                 * optional failure preserves BODY and ordinary output. */
+                VSLb(ctx->vsl,SLT_Debug,"uc-source-projected full=%s",s->full_record ? "validated-pending" :
+                    !projected->projection ? "absent" : full_valid ? "validated-unused" : "declined-unused");
+                if (s->full_record) VSLb(ctx->vsl,SLT_Debug,"uc-projection grant=pending");
             }
         } else parsed = delivery_source_body_record_parse(d->body,d->length,&c,&record);
     }
@@ -327,7 +435,7 @@ static int source_body_deliver(VRT_CTX, struct continuation *d) {
     return source_body_next(ctx,d);
 }
 #else
-static inline void source_body_free(struct source_body_admission *s) { (void)s; }
+static inline void source_body_free(VRT_CTX, struct source_body_admission *s) { (void)ctx; (void)s; }
 static inline int source_body_context_json(struct vsb *j, const struct continuation *d) { (void)j; (void)d; return 1; }
 static inline void source_body_capture(VRT_CTX, struct continuation *d, const char *w, size_t n) { (void)ctx; (void)d; (void)w; (void)n; }
 static inline const struct delivery_reuse_candidate *source_body_candidate(const struct continuation *d) { (void)d; return NULL; }

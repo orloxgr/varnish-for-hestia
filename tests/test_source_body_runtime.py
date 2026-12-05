@@ -51,7 +51,8 @@ class SourceBodyRuntime(unittest.TestCase):
     call = NativeReuseAuthority.call
 
     def exercise(self, corrupt=False, pending=False, compressed=False, empty=False, wrong_length=False,
-                 projected=False, closure=True, wrong_plan=False, upgrade=False):
+                 projected=False, closure=True, wrong_plan=False, upgrade=False, full_replay=False, artifact_capture=False,
+                 late_cookie=False, invalidate=None, changed_html_headers=False):
         holder, prepared, lookups, renders, finalizers = {}, {}, [], [], []
         recipe = seal_recipe(dict(inputs=INPUTS, fragments=[dict(url=PRIVATE, provider='mock', occurrences=2)]))
         if projected:
@@ -144,7 +145,7 @@ class SourceBodyRuntime(unittest.TestCase):
                     else:
                         test.assertEqual(hit[0], 404, hit)
                         renders.append((visitor,row['url']) if projected else visitor)
-                        if empty: row['html'] = ''
+                        if empty and row['url'] == PRIVATE: row['html'] = ''
                     row['cache'] = dict(key=key, ttl=60, tags='uc-owner-'+tag)
                 value['scriptSourceFormat'] = 'complete-private-script-source-v1'
                 value['scriptProjection'] = projection_for(context['sourceFrame'], value['renderedFragments'])
@@ -165,21 +166,42 @@ class SourceBodyRuntime(unittest.TestCase):
                         inputBinding=page_mac(dict(context, representation=fast['representation']), recipe, visitor),
                         eligible=closure, cookieWork=dict(state='none', validUntil=int(time.time())+30) if closure else None)
                 prepared[signed['requestId']] = copy.deepcopy(value), visitor, owning
-                if not projected or not closure: fields.append(('Set-Cookie','per-prepare='+visitor+'; Path=/; HttpOnly'))
+                if changed_html_headers: fields.append(('X-Test-Prepare-Observed','1'))
+                if late_cookie or not projected or not closure: fields.append(('Set-Cookie','per-prepare='+visitor+'; Path=/; HttpOnly'))
                 return json.dumps(value), fields
 
         app = Producer(lambda h, raw: None)
-        with self.observed(app, daemon_parameters=('vsl_mask=+Debug',)) as get:
+        def transform(vcl):
+            if not changed_html_headers: return vcl
+            needle = 'sub scp_deliver {'
+            self.assertIn(needle,vcl)
+            return vcl.replace(needle,needle+'''
+    if (resp.http.X-Test-Prepare-Observed == "1") {
+        set req.http.X-Test-Prepare-Observed = "1";
+        unset resp.http.X-Test-Prepare-Observed;
+    }
+    if (req.url == "/source-root" && req.http.X-Test-Prepare-Observed == "1") {
+        set resp.http.Content-Security-Policy = "script-src 'nonce-current-response'";
+    }
+''',1)
+        with self.observed(app, daemon_parameters=('vsl_mask=+Debug',), management=bool(invalidate), transform=transform) as get:
             holder['get'] = get
             self.declare(get, fragment_caching=True)
             extra = dict(self.declaration_headers, **{'X-UltraCache-Public-Selection-JavaScript-Policy':'1.'+JS_POLICY})
             self.assertEqual(control(get, enabled=True, names='', extra=extra)[0], 200)
             self.assertEqual(get('/source-root')[0], 200)
             invalid = corrupt or wrong_length or wrong_plan or upgrade
+            retained_replay = projected and closure and not late_cookie and not invalid and not pending and not changed_html_headers
             visits = ('A',) if pending else ('A', 'A') if invalid else ('A', 'B', 'A')
-            for visitor in visits:
+            if full_replay: visits = ('A','A','B','B')
+            if invalidate: visits = ('A','A','A')
+            seen = set()
+            for visit_index, visitor in enumerate(visits):
+                if invalidate and visit_index == 1:
+                    expression = 'req.url == '+PRIVATE if invalidate == 'original' else 'obj.http.X-SCP-Projection-Object == artifact-v1'
+                    get.adm('ban',expression)
                 if compressed:
-                    client = http.client.HTTPConnection(*get.endpoint, timeout=15)
+                    client = http.client.HTTPConnection(*get.endpoint, timeout=None)
                     try:
                         headers = dict(get.request_headers, Cookie='actual_session='+visitor,
                                        **{'X-Test-Visitor':visitor, 'Accept-Encoding':'gzip'})
@@ -196,27 +218,57 @@ class SourceBodyRuntime(unittest.TestCase):
                     Path(output, self._testMethodName+'.producer.json').write_text(json.dumps(
                         dict(prepared=prepared, lookups=lookups, renders=renders, finalizers=finalizers, result=result), indent=2))
                 self.assertEqual(result[0], 200, result)
-                if projected: self.assertEqual(dict(result[1]).get('X-UltraCache-Private-Cache'), 'FILL')
+                if projected:
+                    expected = 'HIT' if retained_replay and visitor in seen else 'FILL'
+                    if invalidate and visit_index == 1: expected = 'FILL'
+                    self.assertEqual(dict(result[1]).get('X-UltraCache-Private-Cache'), expected)
+                seen.add(visitor)
                 if empty:
                     self.assertEqual(result[2], '<html>parent[][][<b>nonce:'+visitor+'</b>!!]actual-public-child</html>')
                 else:
                     self.assertIn('[<b>private:'+visitor+'</b>!!]', result[2])
                     self.assertIn('[private:'+visitor+'][nonce:'+visitor+']', result[2])
-                self.assertEqual(cookies(result[1]).count('per-prepare='+visitor+'; Path=/; HttpOnly'), int(not projected or not closure))
-            self.assertEqual(len(finalizers), 0 if wrong_plan else len(visits))
+                self.assertEqual(cookies(result[1]).count('per-prepare='+visitor+'; Path=/; HttpOnly'), int(late_cookie or not projected or not closure))
+                if changed_html_headers: self.assertEqual(dict(result[1]).get('Content-Security-Policy'),"script-src 'nonce-current-response'")
+            prepare_count = len(set(visits)) if retained_replay else len(visits)
+            if invalidate: prepare_count = 2
+            self.assertEqual(len(finalizers), 0 if wrong_plan else prepare_count)
             if projected:
                 expected_visits = [('A',404),('A',404)] if invalid else [('A',404),('B',404),('A',200)]
-                self.assertEqual(lookups, [(visitor,row['url'],status) for visitor,status in expected_visits for row in recipe['fragments']])
-                self.assertEqual(renders, [(visitor,row['url']) for visitor,status in expected_visits if status==404 for row in recipe['fragments']])
+                if full_replay:
+                    expected_visits = [('A',404),('B',404)] if closure else [('A',404),('A',200),('B',404),('B',200)]
+                elif retained_replay: expected_visits = [('A',404),('B',404)]
+                expected_lookups = [(visitor,row['url'],status) for visitor,status in expected_visits for row in recipe['fragments']]
+                if invalidate:
+                    expected_lookups = [('A',row['url'],404) for row in recipe['fragments']]
+                    expected_lookups += [('A',row['url'],404 if invalidate == 'original' and row['url'] == PRIVATE else 200) for row in recipe['fragments']]
+                self.assertEqual(lookups, expected_lookups)
+                self.assertEqual(renders, [(visitor,url) for visitor,url,status in expected_lookups if status==404])
                 contexts = [item[0]['sourceBodyAdmission']['projectionReuse']['context']['publicSemanticContext'] for item in prepared.values()]
                 self.assertEqual(len(set(contexts)), 1, 'Same acquired public meaning must not inherit request-local generations.')
-                self.assertEqual(len({item[2]['publicSourceContext'] for item in prepared.values()}), len(visits),
+                self.assertEqual(len({item[2]['publicSourceContext'] for item in prepared.values()}), prepare_count,
                     'Stable meaning must not replace the real current native frame lease.')
                 trace = subprocess.check_output(['varnishlog','-n',str(get.instance),'-d','-g','raw','-i','Debug'], text=True)
-                expected_full = None if wrong_plan or upgrade else 'validated-unused' if closure else 'absent'
+                expected_full = None if wrong_plan or upgrade else (
+                    'validated-pending' if not late_cookie and not changed_html_headers else 'validated-unused') if closure else 'absent'
+                if retained_replay:
+                    # A legacy/full-page HIT header cannot qualify this case.
+                    # These must originate at actual native typed object commit,
+                    # HSH materialization and final retained-proof delivery.
+                    self.assertEqual(trace.count('uc-projection artifact=committed'),prepare_count,trace)
+                    self.assertEqual(trace.count('uc-projection artifact=materialized'),len(visits)-prepare_count,trace)
+                    self.assertEqual(trace.count('uc-projection reuse=hit'),len(visits)-prepare_count,trace)
+                    self.assertEqual(len(prepared),2,'Repeat HIT must not run a PHP prepare.')
                 if expected_full:
-                    self.assertEqual(trace.count('uc-source-projected full='+expected_full), len(visits), trace)
+                    self.assertEqual(trace.count('uc-source-projected full='+expected_full), prepare_count, trace)
                 else: self.assertNotIn('uc-source-projected full=', trace)
+                if full_replay and not closure:
+                    self.assertNotIn('uc-projection artifact=committed',trace)
+                    self.assertNotIn('uc-projection reuse=hit',trace)
+                if artifact_capture:
+                    self.assertEqual(trace.count('uc-projection artifact=captured'),prepare_count if closure and not late_cookie and not changed_html_headers else 0,trace)
+                    self.assertEqual(trace.count('uc-projection grant=pending'),prepare_count if closure and not late_cookie and not changed_html_headers else 0,trace)
+                    if not retained_replay: self.assertNotIn('uc-projection artifact=committed',trace)
             else:
                 self.assertEqual(lookups, [('A',404)] if pending else [('A',404),('A',404)] if invalid else [('A',404),('B',404),('A',200)])
                 self.assertEqual(renders, ['A'] if pending else ['A','A'] if invalid else ['A','B'])
@@ -254,3 +306,33 @@ class SourceBodyRuntime(unittest.TestCase):
 
     def test_native_v2_false_proposal_cannot_gain_full_authority_from_finalizer(self):
         self.exercise(projected=True, closure=False, upgrade=True)
+
+    def test_native_typed_artifact_first_fill_then_retained_hit_for_two_real_owners(self):
+        self.exercise(projected=True,full_replay=True)
+
+    def test_native_open_cookie_work_keeps_prepare_and_body_reuse_without_artifact(self):
+        self.exercise(projected=True,closure=False,full_replay=True)
+
+    def test_native_typed_artifact_capture_uses_actual_bound_original_root(self):
+        self.exercise(projected=True,artifact_capture=True)
+
+    def test_native_open_cookie_work_cannot_capture_or_hold_full_artifact(self):
+        self.exercise(projected=True,closure=False,artifact_capture=True)
+
+    def test_native_actual_prepare_issuer_withholds_only_optional_artifact(self):
+        self.exercise(projected=True,artifact_capture=True,late_cookie=True)
+
+    def test_native_missing_original_object_declines_hot_and_reuses_other_original_body(self):
+        self.exercise(projected=True,invalidate='original')
+
+    def test_native_missing_artifact_declines_hot_without_repeating_original_provider(self):
+        self.exercise(projected=True,invalidate='artifact')
+
+    def test_native_retained_artifact_keeps_genuine_empty_original_in_union(self):
+        self.exercise(projected=True,full_replay=True,empty=True)
+
+    def test_native_retained_artifact_uses_existing_native_gzip_encoding(self):
+        self.exercise(projected=True,full_replay=True,compressed=True)
+
+    def test_native_changed_effective_html_headers_withhold_artifact_without_changing_body_or_policy(self):
+        self.exercise(projected=True,artifact_capture=True,changed_html_headers=True)

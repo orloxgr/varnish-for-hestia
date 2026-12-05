@@ -5,6 +5,7 @@
 sub scp_private_lookup {
     if (req.url ~ "^/__ultracache-native/held-v1/") { return (synth(403, "Native wait source denied")); }
     if (req.url ~ "^/__ultracache-native/reuse-v1/") { return (synth(403, "Native metadata source denied")); }
+    if (req.url ~ "^/__ultracache-native/projection-v1/") { return (synth(403, "Native script source denied")); }
     # Source and per-site token were checked by the adapter before this call.
     # A Unix-socket application connection has no TCP loopback client address.
     if (req.http.X-SCP-Profile != "ultracache" || req.esi_level > 0) {
@@ -87,5 +88,6 @@ sub scp_private_deliver {
     }
     unset resp.http.X-SCP-Private-Object;
     unset resp.http.X-SCP-Reuse-Metadata;
+    unset resp.http.X-SCP-Projection-Object;
     unset resp.http.X-UltraCache-Private-Key;
 }

@@ -24,23 +24,26 @@ static int delivery_reuse_discovery_grow(struct reuse_scope *scope) {
     }
     free(scope->discoveries); scope->discoveries = buckets; scope->discovery_capacity = capacity; return 1;
 }
-static struct reuse_discovery *delivery_reuse_discovery(struct reuse_scope *scope, const struct continuation *d) {
+static struct reuse_discovery *delivery_reuse_discovery_for(struct reuse_scope *scope, const char *publication, const char *representation) {
     struct reuse_discovery **at;
     if (!scope->discovery_capacity) return NULL;
-    at = &scope->discoveries[delivery_reuse_discovery_hash(d->reuse_publication,d->reuse_representation)%scope->discovery_capacity];
+    at = &scope->discoveries[delivery_reuse_discovery_hash(publication,representation)%scope->discovery_capacity];
     while (*at) {
         struct reuse_discovery *value = *at;
         if (value->deadline <= VTIM_real()) {
             *at = value->next; --scope->discovery_count; delivery_reuse_recipe_free(value->recipe); free(value); continue;
         }
-        if (!strcmp(value->publication,d->reuse_publication) && !strcmp(value->representation,d->reuse_representation)) return value;
+        if (!strcmp(value->publication,publication) && !strcmp(value->representation,representation)) return value;
         at = &value->next;
     }
     return NULL;
 }
-static int delivery_reuse_publish_recipe(struct continuation *d, struct reuse_scope *scope,
+static struct reuse_discovery *delivery_reuse_discovery(struct reuse_scope *scope, const struct continuation *d) {
+    return delivery_reuse_discovery_for(scope,d->reuse_publication,d->reuse_representation);
+}
+static int delivery_reuse_publish_recipe_for(const char *publication, const char *representation, struct reuse_scope *scope,
     const struct delivery_reuse_recipe *source, double deadline) {
-    struct reuse_discovery *discovery = delivery_reuse_discovery(scope,d);
+    struct reuse_discovery *discovery = delivery_reuse_discovery_for(scope,publication,representation);
     struct delivery_reuse_recipe *recipe = NULL;
     char revision[65];
     if (discovery && !strcmp(discovery->recipe->digest,source->digest)) return 1;
@@ -51,13 +54,17 @@ static int delivery_reuse_publish_recipe(struct continuation *d, struct reuse_sc
             !delivery_reuse_discovery_grow(scope)) { delivery_reuse_recipe_free(recipe); return 0; }
         discovery = calloc(1,sizeof(*discovery));
         if (!discovery) { delivery_reuse_recipe_free(recipe); return 0; }
-        memcpy(discovery->publication,d->reuse_publication,65); memcpy(discovery->representation,d->reuse_representation,65);
-        bucket = delivery_reuse_discovery_hash(d->reuse_publication,d->reuse_representation)%scope->discovery_capacity;
+        memcpy(discovery->publication,publication,65); memcpy(discovery->representation,representation,65);
+        bucket = delivery_reuse_discovery_hash(publication,representation)%scope->discovery_capacity;
         discovery->next = scope->discoveries[bucket]; scope->discoveries[bucket] = discovery; ++scope->discovery_count;
     }
     delivery_reuse_recipe_free(discovery->recipe); discovery->recipe = recipe;
     memcpy(discovery->revision,revision,65); discovery->deadline = deadline;
     return 1;
+}
+static int delivery_reuse_publish_recipe(struct continuation *d, struct reuse_scope *scope,
+    const struct delivery_reuse_recipe *source, double deadline) {
+    return delivery_reuse_publish_recipe_for(d->reuse_publication,d->reuse_representation,scope,source,deadline);
 }
 static int delivery_reuse_publish_discovery(struct continuation *d, struct reuse_scope *scope,
     const struct delivery_reuse_record *record) {

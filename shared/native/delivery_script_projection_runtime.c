@@ -14,7 +14,8 @@ static int script_copy_hash(const struct delivery_copy_program *p, char digest[6
 }
 static int script_frame_matches_locked(const struct continuation *d, const struct delivery_script_projection *p) {
     const struct delivery_source_frame *f = d ? d->source_frame : NULL;
-    return p && f && f->phase == SOURCE_FRAME_CAPTURED && source_frame_registry_current_locked(d) &&
+    return p && f && (f->phase == SOURCE_FRAME_CAPTURED ||
+        (f->phase == SOURCE_FRAME_RETAINED && projected_artifact_retained_locked(d))) && source_frame_registry_current_locked(d) &&
         !strcmp(p->frame_id,f->id) && !strcmp(p->context,f->context) &&
         !strcmp(p->entry_mode,f->entry_mode) && !strcmp(p->javascript_policy,f->javascript_policy) &&
         !strcmp(p->application_scope,f->application_scope) && !strcmp(p->manifest,f->manifest);

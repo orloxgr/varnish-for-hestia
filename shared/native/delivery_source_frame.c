@@ -4,7 +4,7 @@
  */
 #ifdef UC_NATIVE_PUBLIC_PROBE
 #include "delivery_public_semantic.h"
-enum source_frame_phase { SOURCE_FRAME_FROZEN, SOURCE_FRAME_ACTIVE, SOURCE_FRAME_CAPTURED, SOURCE_FRAME_REVOKED };
+enum source_frame_phase { SOURCE_FRAME_FROZEN, SOURCE_FRAME_ACTIVE, SOURCE_FRAME_CAPTURED, SOURCE_FRAME_RETAINED, SOURCE_FRAME_REVOKED };
 struct delivery_source_frame_unit {
     size_t occurrence, parent, ordinal;
     unsigned private_unit;

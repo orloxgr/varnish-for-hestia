@@ -49,7 +49,17 @@ static int source_composition_prepare(VRT_CTX, struct continuation *);
 static int source_composition_finish(VRT_CTX, struct continuation *, struct vmod_priv *);
 static int source_composition_seal(VRT_CTX, struct continuation *);
 struct source_body_admission;
-static void source_body_free(struct source_body_admission *);
+static void source_body_free(VRT_CTX, struct source_body_admission *);
+static int projected_artifact_schedule(VRT_CTX, struct continuation *);
+static int projected_artifact_recv(VRT_CTX, struct continuation *);
+static int projected_artifact_deliver(VRT_CTX, struct continuation *);
+static int projected_artifact_resume(VRT_CTX, const struct continuation *);
+static int projected_artifact_object(VRT_CTX, const struct continuation *);
+static int projected_artifact_return_uri(const struct continuation *, const char *);
+static const struct delivery_fragment *projected_artifact_source(const struct continuation *, const char *);
+static int projected_artifact_source_owned(const struct continuation *, const char *, const char *);
+static int projected_artifact_retained_locked(const struct continuation *);
+static int projected_artifact_try_hit(VRT_CTX, struct continuation *);
 static int source_body_context_json(struct vsb *, const struct continuation *);
 static void source_body_capture(VRT_CTX, struct continuation *, const char *, size_t);
 static const struct delivery_reuse_candidate *source_body_candidate(const struct continuation *);
@@ -219,7 +229,7 @@ enum delivery_phase { D_QUEUED, D_PREPARE, D_RETURN, D_READY,
     D_RAW_PASS, D_RAW_DELIVERED, D_CONFLICT, D_RESELECT_QUEUED, D_RESELECT_READY,
     D_FINALIZE_QUEUED, D_FINALIZE, D_FINALIZE_RETURN, D_SOURCE_PERSONAL_QUEUED,
     D_FRAGMENT_OBJECT, D_FRAGMENT_METADATA, D_FRAGMENT_RETURN, D_FRAGMENT_SENT,
-    D_SOURCE_BODY_OBJECT, D_FAILED };
+    D_SOURCE_BODY_OBJECT, D_SOURCE_PROJECTION_OBJECT, D_FAILED };
 enum public_source_stage { SOURCE_NONE, SOURCE_RESOLVER, SOURCE_CAPTURE, SOURCE_PERSONAL, SOURCE_COMPLETE };
 enum reuse_lookup_result { REUSE_PLAN_MISS, REUSE_PLAN_HIT };
 struct delivery_reuse_plan;
@@ -482,7 +492,7 @@ static void delivery_fini(VRT_CTX, void *value) {
     delivery_copy_state_free(d->copy_state);
     delivery_script_projection_free(d->script_projection_pending);
     delivery_source_frame_free(d->source_frame);
-    source_body_free(d->source_body);
+    source_body_free(ctx,d->source_body);
     source_retention_free(d);
     public_seed_free(d);
     delivery_reuse_release(ctx,d->reuse_plan);
@@ -954,6 +964,7 @@ VCL_INT vmod_delivery_recv(VRT_CTX, struct vmod_priv *priv) {
     if (inventory_probe_ingress(ctx) || inventory_fetch_active(ctx)) return 0;
     if (!d) return 0;
     if (!ctx->req->esi_level && d->phase == D_SOURCE_BODY_OBJECT) return source_body_recv(ctx,d);
+    if (!ctx->req->esi_level && d->phase == D_SOURCE_PROJECTION_OBJECT) return projected_artifact_recv(ctx,d);
     if (!ctx->req->esi_level && d->source_retention && d->source_retention->phase == 3 &&
         !source_retention_resume(ctx,d)) return -1;
     if (!ctx->req->esi_level && d->public_seed && d->public_seed->phase > PS_IDLE && d->public_seed->phase < PS_DONE) {
@@ -1080,6 +1091,7 @@ VCL_BOOL vmod_delivery_resume_authorized(VRT_CTX, struct vmod_priv *priv, VCL_ST
     }
     if (d->fragment_batch) return d->site && !strcmp(d->site,site) && fragment_dispatch_owner(ctx,d);
     if (d->phase == D_SOURCE_BODY_OBJECT) return !strcmp(d->site,site) && source_body_resume(ctx,d);
+    if (d->phase == D_SOURCE_PROJECTION_OBJECT) return !strcmp(d->site,site) && projected_artifact_resume(ctx,d);
     if (!http_GetHdr(ctx->http_req,H_Host,&host)) return 0;
     url = ctx->http_req->hd[HTTP_HDR_URL].b;
     method = ctx->http_req->hd[HTTP_HDR_METHOD].b;
@@ -1097,7 +1109,7 @@ VCL_BOOL vmod_delivery_resume_authorized(VRT_CTX, struct vmod_priv *priv, VCL_ST
         d->site && !strcmp(d->site,site) && host && !strcmp(d->host,host) &&
         url && (!strcmp(d->url,url) ||
             (d->phase == D_FINALIZE_RETURN &&
-            ((d->reuse_metadata_uri && !strcmp(d->reuse_metadata_uri,url)) || source_body_return_uri(d,url))));
+            ((d->reuse_metadata_uri && !strcmp(d->reuse_metadata_uri,url)) || source_body_return_uri(d,url) || projected_artifact_return_uri(d,url))));
     pthread_mutex_unlock(&lock);
     return valid;
 }
@@ -1654,6 +1666,7 @@ VCL_INT vmod_delivery_deliver(VRT_CTX, struct vmod_priv *priv, struct vmod_priv 
     }
     if (d && d->phase == D_FINALIZE) return delivery_reuse_finish(ctx,d);
     if (d && d->phase == D_SOURCE_BODY_OBJECT) return source_body_deliver(ctx,d);
+    if (d && d->phase == D_SOURCE_PROJECTION_OBJECT) return projected_artifact_deliver(ctx,d);
     if (!d) {
         struct handoff *entry;
         const struct guest_request *g = guest_context(ctx);
@@ -1712,6 +1725,13 @@ VCL_INT vmod_delivery_deliver(VRT_CTX, struct vmod_priv *priv, struct vmod_priv 
         /* Genuine reuse remains unchanged. Only a fresh actual prepare may
          * bind this separately registered initial-source frame. */
         if (source_composition_prepare(ctx,d) < 0) { d->phase = D_FAILED; return -1; }
+        if (projected_artifact_try_hit(ctx,d)) {
+            int composed;
+            d->phase = D_DELIVERED;
+            composed = source_composition_finish(ctx,d,vcl_priv);
+            if (composed < 0) { d->phase = D_FAILED; return composed == -406 ? -406 : -1; }
+            d->outcome = 1; return 0;
+        }
         d->phase = D_QUEUED;
         return 1;
     }
@@ -2053,3 +2073,4 @@ int vmod_delivery_event(VRT_CTX, struct vmod_priv *priv, enum vcl_event_e event)
 #include "delivery_source_composition.c"
 #include "delivery_script_projection_runtime.c"
 #include "delivery_source_body_runtime.c"
+#include "delivery_projected_artifact_runtime.c"

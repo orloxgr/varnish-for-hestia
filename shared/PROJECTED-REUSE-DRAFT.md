@@ -381,13 +381,17 @@ without restart/refetch/second renderer. Replace the public_inventory early-retu
 with an explicit acquired state and checked freeze transition. Busy/missing or
 invalid cache entries are ordinary misses, never parking or fake accepted rows.
 
-## Remaining locks
+## Native implementation and remaining acceptance
 
-The combined v2/nested leaf framing is agreed and has portable codec coverage.
-Actual WordPress/early-template/native signed-finalizer coupling, derived
-ordering/frame-neutral vectors and document-local runtime-ID/CSP/nonce proof
-remain open. Test actual native closure loss with valid body leaf, owner/state/lease changes, eviction,
+The native writer and hot materializer now implement the finite typed-object
+sequence and explicit retained-proof frame. See
+[native projected source reuse](../docs/projected-source-reuse.md) for metadata
+framing, independent header/cookie observations, lifecycle and test scope.
+
+The combined v2/nested leaf framing and frame-neutral collect/rebind/union/key
+codecs have focused coverage. Actual WordPress hot acceptance and
+document-local runtime-ID/CSP/nonce proof remain separate requirements.
+Test actual native closure loss with valid body leaf, owner/state/lease changes, eviction,
 equivalent refill, no-refetch MISS, ambiguous metadata and omitted-unit invalidity.
 No cold-inline, Defer/Delay, authored async/module or full pESI projected-replay
-qualification is implied by these codec checks. The remaining native runtime
-contracts require review before implementation and activation.
+qualification is implied by the portable codecs or synthetic native tests.

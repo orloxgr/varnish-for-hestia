@@ -88,6 +88,7 @@ VCL_BOOL vmod_mutation_backend_start(VRT_CTX, struct vmod_priv *priv, VCL_STRING
          * cannot enter either phase or create a skip grant. */
         if (delivery && (source_retention_filling(delivery) ||
             delivery->phase == D_RECOVERY || delivery->phase == D_FINALIZE || delivery->phase == D_SOURCE_BODY_OBJECT ||
+            delivery->phase == D_SOURCE_PROJECTION_OBJECT ||
             (delivery->fragment_batch && fragment_source_owned(delivery,url,fragment ? fragment->cache_key : NULL)) ||
             (delivery->phase == D_DELIVERED && fragment && fragment->cache_key && fragment->cache_ttl))) goto done;
     }
