@@ -654,3 +654,10 @@ The separate Cookie-Delivery version1 contract permits a signed observed-issuer
 publication to prepare actual owner cookies with zero private fragments. See
 `COOKIE-ONLY-DELIVERY.md` for strict boolean/header binding, cost, privacy and
 capability requirements. Unmarked plain HITs retain zero backend work.
+
+### Complete-source body admission and projected reuse
+
+The qualified original complete-source body protocol is specified in
+[SOURCE-BODY-ADMISSION.md](SOURCE-BODY-ADMISSION.md). The separate
+[projected initial-document reuse draft](PROJECTED-REUSE-DRAFT.md) proposes
+combined grants and typed artifact retention; it is not an implemented capability.
