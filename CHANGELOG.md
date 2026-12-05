@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.35 - 2026-12-05
+
+- Fix a native worker crash when source discovery encounters a valid public-fragment ticket publication without a private input recipe. Keep the public ticket available and continue searching for an applicable recipe instead of dereferencing the absent recipe. No new retry, worker restart or cache purge is introduced.
+- Add compiled production-function regression cases for ticket-only and mixed publications, and two isolated real HTTP/native controls for ticket-only and recipe-bearing publications. Both preserve public-child delivery and the existing personal prepare path. See [validation and activation](docs/source-discovery-fix.md) for the exact scope.
+
 ## 0.24.34 - 2026-12-05
 
 - Support the compatible UltraCache application's complete initial-script source contract. Acquire the actual public include tree once, bind private source rows and script transformations to that request, and compose output through native COPY and negotiated encoding. Basic remains independent of WordPress and does not use ESI.
