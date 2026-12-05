@@ -238,6 +238,14 @@ CSP/nonce lifecycle, including root/prepare divergence. A public-source digest
 cannot prove that evidence. Missing evidence declines only full replay while
 preserving actual prepare/original-body delivery; CSP alone is not a blanket veto.
 
+Keep the existing response owners distinct: an ordinary source COPY delivers
+the selected public HTML parent's browser policy. The private preparation's JSON
+transport CSP is not a second HTML policy to override, combine or intersect with
+it. A genuine `privateDocument` instead owns its actual HTML headers through the
+existing document selector. Capture any additional prepare context privately for
+full-reuse proof; do not change these existing response semantics. An unqualified
+divergence declines optional full reuse, preserving the valid original delivery.
+
 ## Native-owned typed private artifact
 
 Build only from the actual already bound projection/original COPY ledger. PHP

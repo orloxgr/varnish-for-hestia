@@ -264,3 +264,10 @@ SDK pairs then passed exact fresh-ref/generation canonical output, changed
 omitted/context/hash and malformed payload refusals, empty/zero-derived output,
 noncanonical derived use and allocation-overflow framing refusals. These are
 portable codec checks, not native replay or browser acceptance.
+
+An actual native header-ownership pair separately verifies a selected public
+HTML parent with a different private prepare JSON CSP/semantic field: ordinary
+source COPY retains the root HTML policy for both private owners. Its paired
+existing privateDocument case retains the actual fresh document CSP/headers and
+leaves the cached public parent unchanged. These checks introduce no header
+override/merge rule or full-reuse grant.
