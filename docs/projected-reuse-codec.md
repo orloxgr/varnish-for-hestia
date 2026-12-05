@@ -207,3 +207,32 @@ These are actual native transport/ownership checks with a synthetic authenticate
 provider/finalizer. Actual WordPress SQL/lifecycle/early-template freshness/browser
 v2 coupling is still required. They do not qualify full artifacts or projected
 whole-page replay. No release, live install or global/default activation follows.
+
+## Portable typed artifact collector
+
+The next component collects the agreed template/payload from original and
+projected COPY ledgers plus their actual original-unit reference map. It
+rechecks exact original/final stream hashes, unit bytes, plan digest, visible
+ranges and contiguous original-only derived origins. All originals stay in
+the template, including omitted and empty private units. Derived units are
+remapped to first use in the accepted output; old opaque references, generation
+strings and lexical derived ordering do not enter the stored template.
+
+Only exact derived bytes enter the payload. Original private bodies are not
+serialized into it. Temporary validation buffers are cleared after hashing;
+they do not become retained expanded-page objects. Zero derived units and empty
+output remain valid structural cases with the complete original ledger.
+
+This portable collector is not connected to runtime admission, discovery,
+private object writes or replay. It cannot establish current native ownership,
+final response headers, document-local runtime lifecycle or a union grant.
+Those facts remain prerequisites of the real native caller; a valid template
+or payload hash is insufficient. FULL leaves remain validated then unused.
+
+The first installed-SDK pair failed for the missing collector. Subsequent
+focused pairs passed independent exact template/payload bytes, renamed current
+references/generations and reversed lexical derived order, retained omitted
+bindings, hidden/noncontiguous/ambiguous-origin refusals, empty/zero-derived
+output and wrong stream-hash/policy refusals. The existing plan grammar already
+rejects an unused derived row before collection; that rejection is not a new
+collector grant. No application/browser or full native replay claim follows.

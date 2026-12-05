@@ -257,11 +257,13 @@ Structural template:
 ```
 
 Original units follow semantic preorder and include omitted/empty originals.
-Derived indices follow originals in deterministic compiler-derived order.
+Derived indices follow originals in first-use order in the accepted output
+segments. Every derived unit must be used. Lexical order of old opaque refs is
+not template order; changing those refs cannot change the template or payload.
 Origin spans use the same four fields as segments, refer only to originals and
 must prove one contiguous interval in the original composed output. Output
 ranges must be visible. Source/final stream hashes are exact; zero output spans
-are omitted, zero original bodies valid. Derived ordering needs actual vectors.
+are omitted, zero original bodies valid. Exact derived bytes remain unchanged.
 
 Canonical template bytes:
 
