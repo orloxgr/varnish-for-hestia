@@ -1,6 +1,9 @@
 # Projected initial-document reuse proposal
 
-**DRAFT: no runtime implementation or capability activation.** The qualified
+**DRAFT: no native projected-reuse runtime or capability activation.** A dormant
+portable context/candidate/leaf codec is qualified separately in
+[`projected-reuse-codec.md`](../docs/projected-reuse-codec.md). Parsing is not
+native ownership, signed-finalizer coupling or permission to replay. The qualified
 original-body v1 in `SOURCE-BODY-ADMISSION.md` remains unchanged. This proposes
 one existing journal candidate/finalizer with separately bounded nested grants.
 
@@ -313,9 +316,11 @@ invalid cache entries are ordinary misses, never parking or fake accepted rows.
 
 ## Remaining locks
 
-Agree combined v2/nested leaf vectors, exact semantic-header filter, derived
-ordering/frame-neutral vectors and document-local runtime-ID/CSP/nonce proof.
-Then test closure loss with valid body leaf, owner/state/lease changes, eviction,
+The combined v2/nested leaf framing is agreed and has portable codec coverage.
+Native signed-finalizer integration, the exact semantic-header filter, derived
+ordering/frame-neutral vectors and document-local runtime-ID/CSP/nonce proof
+remain open. Test actual native closure loss with valid body leaf, owner/state/lease changes, eviction,
 equivalent refill, no-refetch MISS, ambiguous metadata and omitted-unit invalidity.
-No cold-inline, Defer/Delay, authored async/module or full pESI qualification is
-implied. No implementation follows until these contracts are reviewed.
+No cold-inline, Defer/Delay, authored async/module or full pESI projected-replay
+qualification is implied by these codec checks. The remaining native runtime
+contracts require review before implementation and activation.

@@ -661,3 +661,6 @@ The qualified original complete-source body protocol is specified in
 [SOURCE-BODY-ADMISSION.md](SOURCE-BODY-ADMISSION.md). The separate
 [projected initial-document reuse draft](PROJECTED-REUSE-DRAFT.md) proposes
 combined grants and typed artifact retention; it is not an implemented capability.
+The dormant portable v2 context/candidate/leaf codec has
+[separate bounded qualification](../docs/projected-reuse-codec.md), with no native
+v2 caller, advertisement, artifact retention or replay permission.
