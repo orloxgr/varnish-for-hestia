@@ -139,6 +139,25 @@ rerender for a repeated valid body. This was observed with the synthetic
 authenticated producer. Whole-delivery `FILL` can remain correct
 until projected whole-page metadata/admission/rebinding is implemented.
 
+## Bounded owning v2 receiver
+
+The original v1 branches remain strict and independent. A separate bounded v2
+receiver bridge has isolated native qualification; actual application coupling
+remains separate. Only the existing authenticated
+owning source/body operation with an actual computed semantic context can return
+`projectionReuseVersion: 1` and FAST8. This denotes that operation's metadata
+receiver, not a global full-replay/HIT capability. The strict v2 candidate must
+cover all actual original private occurrences, including originals omitted from
+the projection; its actual pending/sealed plan is checked before one combined
+signed finalizer. BODY/FAST leaf representations and input MACs remain separate
+from the outer combined purpose and immutable native base. Only BODY uses the
+existing finite object fills; FULL is independently checked then freed, with no
+artifact write, discovery or hot-HIT path. A false proposal cannot acquire FULL
+authority through a later response. Existing valid original COPY survives an
+optional protocol/admission refusal. Actual source/privacy/currentness failures
+retain their normal failure behavior. Proper subsets/unnegotiated producers use
+the original exact v1 wire. See the draft and qualification document for scope.
+
 ## Component qualification
 
 An actual SDK rebuild and two portable methods qualified canonical framing,

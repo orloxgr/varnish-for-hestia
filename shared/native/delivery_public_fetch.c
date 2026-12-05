@@ -135,6 +135,7 @@ static int inventory_fetch_capture(struct req *req, struct inventory_fetch_frame
     INIT_OBJ(ctx,VRT_CTX_MAGIC); VCL_Req2Ctx(ctx,req);
     if (!pin->site || !pin->host || !pin->url || !source->selected_host || !source->selected_url ||
         !inventory_native_snapshot(ctx,pin)) goto done;
+    (void)inventory_native_semantic_identity(ctx,pin,req->objcore); /* actual request-local owner, before release */
     pthread_mutex_lock(&lock);
     p = public_declaration_for_url(pin->site,pin->host,pin->url);
     if (p && inventory_manifest_current_locked(f->owner) &&

@@ -15,7 +15,7 @@ struct inventory_native_pin {
     unsigned ingress_nhd;
     struct vcl *vcl;
     char *site, *host, *url, *scope;
-    char epoch[65], receipt[65];
+    char epoch[65], receipt[65], semantic_representation[65];
     uint64_t declaration_identity, revision;
     unsigned request_local;
 };
@@ -64,6 +64,17 @@ static int inventory_native_snapshot(VRT_CTX, struct inventory_native_pin *pin) 
     }
     pin->vcl = ctx->req->vcl; VCL_Ref(pin->vcl);
     return 1;
+}
+/* Capture at the ACTUAL selected object while its native owner is live.
+ * Request-local pass children intentionally retain copied source bytes, not
+ * an objcore reference, so this cannot be deferred to source-frame freeze. */
+static int inventory_native_semantic_identity(VRT_CTX, struct inventory_native_pin *pin, struct objcore *object) {
+    const void *vary = NULL;
+    ssize_t length = 0;
+    if (!pin || !object) return 0;
+    if (ObjHasAttr(ctx->req->wrk,object,OA_VARY)) vary = ObjGetAttr(ctx->req->wrk,object,OA_VARY,&length);
+    if (length < 0 || (uintmax_t)length > SIZE_MAX || (!vary && length)) return 0;
+    return delivery_public_semantic_representation(pin->digest,sizeof(pin->digest),vary,(size_t)length,pin->semantic_representation);
 }
 /* Replay only the ACTUAL previously selected canonical digest and request Vary
  * evidence. Headers live privately on this TOP pin, never in the public frame.
@@ -177,6 +188,7 @@ static inline int delivery_inventory_capture_selected(VRT_CTX, struct continuati
     source->selected_host = strdup(host); source->selected_url = strdup(ctx->http_req->hd[HTTP_HDR_URL].b);
     if (!pin->site || !pin->host || !pin->url || !source->selected_host || !source->selected_url ||
         !inventory_native_snapshot(ctx,pin)) goto done;
+    (void)inventory_native_semantic_identity(ctx,pin,pin->object); /* optional semantic evidence only */
     pthread_mutex_lock(&lock);
     p = public_declaration_for_url(pin->site,pin->host,pin->url);
     if (p) {

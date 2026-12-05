@@ -1,7 +1,7 @@
 # Dormant projected-reuse codec qualification
 
-This checkpoint implements portable metadata parsing and framing only. There is
-no native v2 caller, VCC entry, capability advertisement, source acquisition,
+The initial checkpoint implemented portable metadata parsing and framing only.
+At that checkpoint there was no native v2 caller, VCC entry, capability advertisement, source acquisition,
 finalizer scheduling, artifact retention, replay or cache admission. Basic is
 unchanged. The qualified original-body v1 runtime remains active independently.
 
@@ -135,9 +135,75 @@ All cycles ended with terminal owned processes, no owned references, unchanged
 shared service states/PIDs, and evidence export before guarded cleanup. Actual
 native projection cases used default jailed workers.
 
-There is still no new reply field/support bit, VCC entry or FAST admission path.
+At that internal-producer checkpoint there was no new reply field/support bit,
+VCC entry or FAST admission path.
 The portable tree tests use independent resolved metadata fixtures; normal runtime
 regressions prove the existing path remains intact, not that an emitted FAST tuple
 was observed. Actual authenticated owning tuple/early signed-v2 native coupling,
 final-document header/CSP lifecycle proof and full artifact replay remain separate
 implementation and acceptance gates.
+
+## Owning v2 metadata receiver and original-body bridge
+
+Only the existing authenticated live complete-source/body operation can negotiate
+the implemented v2 metadata receiver, from its actual native semantic context and
+BODY base. The sibling FAST8 tuple is computed by that same owner; it is not a
+global full-replay capability or a fabricated application echo. Default application
+registration remains off. The native receiver verifies all actual original private
+occurrences, including originals omitted by projection, and checks the pending
+then actually sealed projection digest before one existing combined-purpose
+finalizer. The original source-frame and BODY/native base are not overwritten.
+
+The outer combined representation/input MAC remain separate from independently
+derived BODY/FAST leaf representations/MACs. Generic record-currentness takes an
+explicit expected leaf purpose; it never temporarily rewrites the native base or
+copies the outer MAC into a leaf. Returned FULL metadata is independently checked
+against actual current inputs, scope, provider authority, original bytes and
+natural deadlines, then freed unused. Only BODY uses existing finite original
+object fills. No artifact write/discovery, derived-byte retention, prepare skip or
+whole-page HIT is installed. A false proposal cannot acquire FULL later. Optional
+protocol/admission refusal preserves the valid checked projection/COPY; actual
+source/privacy/currentness failure retains its existing real error behavior.
+
+The first actual owning-tuple tests C142/C143 failed because request-local public
+PASS children intentionally keep copied source bytes and capture metadata without
+an objcore reference. Deferred variant capture at freeze incorrectly required that
+reference, leaving the optional semantic field unavailable. Those failures and the
+fixed-literal Debug diagnosis are retained separately. The fix captures the actual
+selected digest/binary Vary while the real root/child object owner is still live.
+Freeze consumes that captured digest without adding a reference, HSH lookup,
+refetch or weakened currentness check. The original copied-byte/scope lifetime
+remains unchanged.
+
+Three subsequent isolated SDK cycles each ran exactly two native scenarios on the
+same final module, all passing:
+
+- C144 observed actual FAST8, independently recomputed FAST representation and
+  combined signed-v1 proof/three distinct input MACs, stable public semantics across
+  A/B/A with distinct actual current frame leases, and original-body reuse without
+  repeat synthetic provider render. FULL was validated then unused; a false
+  closure preserved BODY and the actual unrelated prepare issuer. Every complete
+  response remained FILL.
+- C145 qualified the original v1 proper subset/unnegotiated producer path and
+  wrong-original-SHA admission refusal with unchanged current response.
+- C146 qualified wrong-actual-plan and false-to-nonnull-FULL refusals. Original
+  checked projection remained HTTP 200/FILL, without admission, refetch or a
+  repeated renderer within the operation.
+
+Final module SHA-256:
+`15aa56f18ad891a7a8594f857e48f482a5610a589a0e8c6f3c906f395a85e053`.
+Source archive SHA-256 values for C144/C145/C146 respectively:
+`65b005f0439427ca214985b52d058dd72593602914de191fa775999dd9cbb8f2`,
+`029b3a32be3ace4ca099f7b297db93b49f7b24fba3edfc73864c493fc578365a`,
+`b28c61e154afee9304fd691eb108f271675f21794fc1f8bbd62b5b4d131bec73`.
+Private evidence archive hashes respectively:
+`33ad7d4ee075c269e1efa432515c5e1a1d63f4bc63f25f8141269ae32cb8c1ee`,
+`88bcb6d6b6f596fe63387338d90b431f21e2938f5884c5cebf590da36f24fbe7`,
+`2c6f00e70d4d89723c9dada713ef2481cea9eaf754f7c1543c2d076c8f6e9a83`.
+All used default jailed workers and ended terminal with no owned references,
+unchanged shared service states/PIDs, and evidence exported before guarded cleanup.
+
+These are actual native transport/ownership checks with a synthetic authenticated
+provider/finalizer. Actual WordPress SQL/lifecycle/early-template freshness/browser
+v2 coupling is still required. They do not qualify full artifacts or projected
+whole-page replay. No release, live install or global/default activation follows.

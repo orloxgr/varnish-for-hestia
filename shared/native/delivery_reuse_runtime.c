@@ -154,8 +154,8 @@ static int delivery_reuse_record_reject(const char **reason, const char *value) 
     if (reason) *reason = value;
     return 0;
 }
-static int delivery_reuse_record_current_reason(const struct continuation *d, const struct delivery_reuse_record *record,
-    const struct reuse_scope *scope, int original, const char **reason) {
+static int delivery_reuse_record_current_for(const struct continuation *d, const struct delivery_reuse_record *record,
+    const struct reuse_scope *scope, int original, const char **reason, const char *representation, const char *input_binding) {
     const struct delivery_reuse_admitted_fragment *f;
     struct delivery_reuse_context page;
     unsigned char *frame = NULL;
@@ -173,12 +173,13 @@ static int delivery_reuse_record_current_reason(const struct continuation *d, co
     if (record->valid_until <= now) return delivery_reuse_record_reject(reason,"record-expired");
     if (d->public_deadline <= now) return delivery_reuse_record_reject(reason,"parent-expired");
     if (record->recipe->occurrences != source_body_occurrences(d)) return delivery_reuse_record_reject(reason,"occurrence-mismatch");
-    if (strcmp(record->binding,d->reuse_binding)) return delivery_reuse_record_reject(reason,"input-binding-mismatch");
+    if (!input_binding || strcmp(record->binding,input_binding)) return delivery_reuse_record_reject(reason,"input-binding-mismatch");
     if (strcmp(record->recipe->digest,d->reuse_recipe)) return delivery_reuse_record_reject(reason,"recipe-mismatch");
     fields[0] = d->site; fields[1] = d->host; fields[2] = scope->scope; fields[3] = public_registry_epoch;
     fields[4] = scope->incarnation; fields[5] = scope->revision; fields[6] = scope->native_policy;
     fields[7] = scope->wordpress_policy; fields[8] = scope->policy; fields[9] = d->reuse_publication;
-    fields[10] = source_body_representation(d); fields[11] = d->reuse_recipe;
+    fields[10] = representation; fields[11] = d->reuse_recipe;
+    if (!representation) return delivery_reuse_record_reject(reason,"context-representation");
     for (i = 0; i < 9; ++i)
         if (strcmp(record->context[i],fields[i])) return delivery_reuse_record_reject(reason,context_reasons[i]);
     /* A fresh producer/finalizer must belong to its exact selected publication.
@@ -214,6 +215,10 @@ static int delivery_reuse_record_current_reason(const struct continuation *d, co
         if (authority_reason) return delivery_reuse_record_reject(reason,authority_reason);
     }
     return 1;
+}
+static int delivery_reuse_record_current_reason(const struct continuation *d, const struct delivery_reuse_record *record,
+    const struct reuse_scope *scope, int original, const char **reason) {
+    return delivery_reuse_record_current_for(d,record,scope,original,reason,source_body_representation(d),source_body_binding(d));
 }
 static int delivery_reuse_record_current(const struct continuation *d, const struct delivery_reuse_record *record,
     const struct reuse_scope *scope, int original) {

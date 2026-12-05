@@ -390,7 +390,7 @@ static char *delivery_reuse_make_finalize(VRT_CTX, struct continuation *d) {
     scope = delivery_reuse_current_scope(d);
     if (scope && (!source_body_candidate(d) || source_body_current_locked(d))) {
         context.page = (struct delivery_reuse_context){d->site,d->host,scope->scope,public_registry_epoch,
-            scope->native_policy,scope->wordpress_policy,scope->policy,d->reuse_publication,source_body_representation(d),d->reuse_recipe};
+            scope->native_policy,scope->wordpress_policy,scope->policy,d->reuse_publication,source_body_finalize_representation(d),d->reuse_recipe};
         context.incarnation = scope->incarnation; context.scope_revision = scope->revision;
         context.request_id = d->reuse_origin_request; context.challenge = d->reuse_origin_challenge;
         context.delivery_request_id = d->request_id; context.binding = binding;

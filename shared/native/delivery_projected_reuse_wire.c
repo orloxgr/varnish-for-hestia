@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
- * Dormant portable v2 context/candidate codec. No VCC entry, runtime caller,
- * capability, source acquisition, finalizer scheduling or cache admission.
+ * Portable v2 context/candidate/leaf codec. The owning source-body runtime
+ * supplies all native facts. No VCC entry, source acquisition, scheduling,
+ * artifact retention or cache-admission grant is created by parsing.
  */
 #include "delivery_projected_reuse_wire.h"
 static int projected_hash_frame(const char *domain, const char *const *values, size_t count, char result[65]) {

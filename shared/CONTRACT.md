@@ -660,7 +660,11 @@ capability requirements. Unmarked plain HITs retain zero backend work.
 The qualified original complete-source body protocol is specified in
 [SOURCE-BODY-ADMISSION.md](SOURCE-BODY-ADMISSION.md). The separate
 [projected initial-document reuse draft](PROJECTED-REUSE-DRAFT.md) proposes
-combined grants and typed artifact retention; it is not an implemented capability.
-The dormant portable v2 context/candidate/leaf codec has
-[separate bounded qualification](../docs/projected-reuse-codec.md), with no native
-v2 caller, advertisement, artifact retention or replay permission.
+combined grants and typed artifact retention; full artifact replay is not an
+implemented capability. The portable v2 context/candidate/leaf codec has
+[separate bounded qualification](../docs/projected-reuse-codec.md). A bounded
+owning-operation receiver/BODY bridge is under isolated qualification: its
+authenticated source reply may negotiate v2 metadata only from the actual current
+semantic context. FULL is independently checked then freed, never installed or
+used to skip prepare. No global capability, artifact retention or hot-HIT grant
+follows from that metadata receiver. Original v1/legacy remain separate.

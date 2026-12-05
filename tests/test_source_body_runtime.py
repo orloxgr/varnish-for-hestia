@@ -9,6 +9,7 @@ import http.client
 import hmac
 import json
 import os
+import subprocess
 import time
 import unittest
 from pathlib import Path
@@ -19,7 +20,7 @@ from test_script_projection_adoption import projection_for
 from test_reuse_cookie_inputs import declaration, seal_recipe, lp
 from test_reuse_authority import NativeReuseAuthority
 from test_private_fragment_ttl import exchange
-from test_delivery_continuation import PRIVATE
+from test_delivery_continuation import PRIVATE, ADAPTIVE
 from test_public_selection_runtime import control
 
 KEY = hmac.digest(('A'*32).encode(), b'ultracache-delivery-reuse-key-v1', 'sha256')
@@ -35,15 +36,27 @@ def input_mac(context, visitor):
                     + b''.join(lp(context[k]) for k in BASE) + lp(frame), 'sha256').hexdigest()
 
 
+def page_mac(context, recipe, visitor):
+    frame = (lp('ultracache-cookie-inputs-v1') + (1000).to_bytes(4, 'big') + (1).to_bytes(4, 'big')
+             + lp('actual_session') + (0).to_bytes(4, 'big') + (1).to_bytes(4, 'big')
+             + lp('actual_session') + (1).to_bytes(4, 'big') + lp('actual_session') + lp(visitor))
+    return hmac.new(KEY, lp('ultracache-delivery-reuse-binding-v2') + b''.join(lp(context[k]) for k in BASE)
+        + lp(context['representation']) + lp(recipe['digest']) + lp(frame), 'sha256').hexdigest()
+
+
 class SourceBodyRuntime(unittest.TestCase):
     observed = SourceRetentionRuntime.observed
     declare = SourceRetentionRuntime.declare
     frame = SourceComposition.frame
     call = NativeReuseAuthority.call
 
-    def exercise(self, corrupt=False, pending=False, compressed=False, empty=False, wrong_length=False):
+    def exercise(self, corrupt=False, pending=False, compressed=False, empty=False, wrong_length=False,
+                 projected=False, closure=True, wrong_plan=False, upgrade=False):
         holder, prepared, lookups, renders, finalizers = {}, {}, [], [], []
         recipe = seal_recipe(dict(inputs=INPUTS, fragments=[dict(url=PRIVATE, provider='mock', occurrences=2)]))
+        if projected:
+            recipe = seal_recipe(dict(inputs=INPUTS, fragments=[dict(url=PRIVATE, provider='mock', occurrences=2),
+                dict(url=ADAPTIVE, provider='mock', occurrences=1)]))
         test = self
 
         class Producer(SourceApplication):
@@ -63,19 +76,44 @@ class SourceBodyRuntime(unittest.TestCase):
                         test.call(holder['get'], 'private-mutation-begin', current, tag=tag,
                             extra={'X-UltraCache-Private-Transaction':'9'*64})
                     c = dict(signed['context'], scopeRevision=current['scopeRevision'])
-                    row = next(r for r in old['renderedFragments'] if r['url'] == PRIVATE)
                     deadline = int(time.time())+30
-                    admitted = dict(descriptor=recipe['fragments'][0]['descriptor'], url=PRIVATE,
-                        cache=row['cache'], bodyValidUntil=deadline,
-                        identity=dict(identityState='personal', identityInputs=INPUTS, identityBinding=input_mac(c, visitor),
-                                      owner=tag, tags=[tag], validUntil=deadline+1),
-                        authority=[dict(tag=tag, revision=current['contentRevision'], generation=current['generation'])],
-                        bodySha256='0'*64 if corrupt else hashlib.sha256(row['html'].encode()).hexdigest(),
-                        byteLength=len(row['html'].encode())+int(wrong_length))
+                    admitted = []
+                    for declaration_row in recipe['fragments']:
+                        row = next(r for r in old['renderedFragments'] if r['url'] == declaration_row['url'])
+                        admitted.append(dict(descriptor=declaration_row['descriptor'], url=row['url'],
+                            cache=row['cache'], bodyValidUntil=deadline,
+                            identity=dict(identityState='personal', identityInputs=INPUTS, identityBinding=input_mac(c, visitor),
+                                          owner=tag, tags=[tag], validUntil=deadline+1),
+                            authority=[dict(tag=tag, revision=current['contentRevision'], generation=current['generation'])],
+                            bodySha256='0'*64 if corrupt else hashlib.sha256(row['html'].encode()).hexdigest(),
+                            byteLength=len(row['html'].encode())+int(wrong_length)))
+                    leaf_context = dict(c, representation=owning['representation'])
+                    leaf = dict(version=1, context=leaf_context, recipe=recipe,
+                        admission=dict(binding=page_mac(leaf_context, recipe, visitor) if projected else signed['binding'],
+                            validUntil=deadline, fragments=admitted))
                     value = dict(schemaVersion=1, requestId=signed['deliveryRequestId'], originalUrl=path,
-                        sourceBodyAdmission=dict(version=1, context=owning,
-                            reuse=dict(version=1, context=c, recipe=recipe,
-                                admission=dict(binding=signed['binding'], validUntil=deadline, fragments=[admitted]))))
+                        sourceBodyAdmission=dict(version=1, context=owning, reuse=leaf))
+                    if projected:
+                        proposal = old['sourceBodyAdmission']['projectionReuse']; fast = proposal['context']
+                        combined = hashlib.sha256(b''.join(lp(x) for x in ('ultracache-source-combined-finalizer-v1',
+                            owning['representation'], fast['representation'], proposal['planDigest']))).hexdigest()
+                        test.assertEqual(signed['context']['representation'], combined)
+                        test.assertEqual(signed['binding'], page_mac(c, recipe, visitor))
+                        proof = b''.join(lp(x) for x in ('ultracache-private-finalize-context-v1', 'GET', path,
+                            signed['requestId'], signed['challenge'], signed['deliveryRequestId']))
+                        proof += b''.join(lp(signed['context'][k]) for k in ('siteId','canonicalHost','scope','epoch','incarnation',
+                            'scopeRevision','nativePolicy','wordpressPolicy','reusePolicy','publicationDigest','representation','recipeDigest'))
+                        proof += lp(signed['binding']) + lp(signed['inputEvidence'])
+                        test.assertEqual(signed['proof'], hmac.new(KEY, proof, 'sha256').hexdigest())
+                        full = None
+                        if proposal['eligible'] or upgrade:
+                            full = copy.deepcopy(leaf); full['context']['representation'] = fast['representation']
+                            full['admission'].update(binding=page_mac(full['context'], recipe, visitor),
+                                validUntil=min(deadline-5, proposal['cookieWork']['validUntil'] if proposal['cookieWork'] else deadline-5),
+                                cookieWork=proposal['cookieWork'] or dict(state='none', validUntil=deadline))
+                            test.assertEqual(len({signed['binding'], leaf['admission']['binding'], full['admission']['binding']}), 3)
+                        value['sourceBodyAdmission'] = dict(version=2, context=owning, projectionContext=fast,
+                            planDigest=proposal['planDigest'], body=leaf, projection=full)
                     return json.dumps(value), [('Content-Type','application/vnd.ultracache.reuse+json'),
                         ('Cache-Control','private, no-store'), ('X-UltraCache-Delivery-Reuse-Outcome','finalized'),
                         ('X-UltraCache-Delivery-Reuse-Fresh-Remaining','30')]
@@ -93,27 +131,41 @@ class SourceBodyRuntime(unittest.TestCase):
                 test.assertEqual(hashlib.sha256(frame).hexdigest(), owning['representation'])
                 value = json.loads(raw)
                 visitor = headers['X-Test-Visitor']
-                row = next(r for r in value['renderedFragments'] if r['url'] == PRIVATE)
                 tag = hashlib.sha256(('mock-owner-'+visitor).encode()).hexdigest()
-                key = hashlib.sha256(('complete-source|'+JS_POLICY+'|'+visitor).encode()).hexdigest()
-                hit = exchange(holder['get'], 'UC-PRIVATE-GET', PRIVATE, key, 'A'*32)
-                lookups.append((visitor, hit[0]))
-                if hit[0] == 200:
-                    test.assertEqual(cookies(hit[1]), [])
-                    row['html'] = hit[2]
-                else:
-                    test.assertEqual(hit[0], 404, hit)
-                    renders.append(visitor)
-                    if empty: row['html'] = ''
-                row['cache'] = dict(key=key, ttl=60, tags='uc-owner-'+tag)
+                for declaration_row in recipe['fragments']:
+                    row = next(r for r in value['renderedFragments'] if r['url'] == declaration_row['url'])
+                    suffix = '|'+row['url'] if projected else ''
+                    key = hashlib.sha256(('complete-source|'+JS_POLICY+'|'+visitor+suffix).encode()).hexdigest()
+                    hit = exchange(holder['get'], 'UC-PRIVATE-GET', row['url'], key, 'A'*32)
+                    lookups.append((visitor, row['url'], hit[0]) if projected else (visitor, hit[0]))
+                    if hit[0] == 200:
+                        test.assertEqual(cookies(hit[1]), [])
+                        row['html'] = hit[2]
+                    else:
+                        test.assertEqual(hit[0], 404, hit)
+                        renders.append((visitor,row['url']) if projected else visitor)
+                        if empty: row['html'] = ''
+                    row['cache'] = dict(key=key, ttl=60, tags='uc-owner-'+tag)
                 value['scriptSourceFormat'] = 'complete-private-script-source-v1'
                 value['scriptProjection'] = projection_for(context['sourceFrame'], value['renderedFragments'])
                 signed = json.loads(base64.b64decode(headers['X-UltraCache-Mutation-Context']))
                 value['sourceBodyAdmission'] = dict(version=1, context=owning,
                     candidate=dict(version=1, requestId=signed['requestId'], challenge=signed['challenge'],
                                    recipe=recipe, inputEvidence=input_mac(context, visitor)))
+                if projected:
+                    test.assertEqual(context.get('projectionReuseVersion'), 1, context)
+                    fast = context['projectionReuseContext']; test.assertEqual(len(fast), 8)
+                    test.assertEqual(fast['baseRepresentation'], base)
+                    expected = hashlib.sha256(b''.join(lp(x) for x in ('ultracache-projected-representation-v1',
+                        'complete-private-script-source-v1', JS_POLICY, fast['publicSemanticContext'], base))).hexdigest()
+                    test.assertEqual(fast['representation'], expected)
+                    value['sourceBodyAdmission']['version'] = 2
+                    value['sourceBodyAdmission']['projectionReuse'] = dict(version=1, context=fast,
+                        planDigest='0'*64 if wrong_plan else value['scriptProjection']['planDigest'],
+                        inputBinding=page_mac(dict(context, representation=fast['representation']), recipe, visitor),
+                        eligible=closure, cookieWork=dict(state='none', validUntil=int(time.time())+30) if closure else None)
                 prepared[signed['requestId']] = copy.deepcopy(value), visitor, owning
-                fields.append(('Set-Cookie','per-prepare='+visitor+'; Path=/; HttpOnly'))
+                if not projected or not closure: fields.append(('Set-Cookie','per-prepare='+visitor+'; Path=/; HttpOnly'))
                 return json.dumps(value), fields
 
         app = Producer(lambda h, raw: None)
@@ -123,7 +175,7 @@ class SourceBodyRuntime(unittest.TestCase):
             extra = dict(self.declaration_headers, **{'X-UltraCache-Public-Selection-JavaScript-Policy':'1.'+JS_POLICY})
             self.assertEqual(control(get, enabled=True, names='', extra=extra)[0], 200)
             self.assertEqual(get('/source-root')[0], 200)
-            invalid = corrupt or wrong_length
+            invalid = corrupt or wrong_length or wrong_plan or upgrade
             visits = ('A',) if pending else ('A', 'A') if invalid else ('A', 'B', 'A')
             for visitor in visits:
                 if compressed:
@@ -144,15 +196,30 @@ class SourceBodyRuntime(unittest.TestCase):
                     Path(output, self._testMethodName+'.producer.json').write_text(json.dumps(
                         dict(prepared=prepared, lookups=lookups, renders=renders, finalizers=finalizers, result=result), indent=2))
                 self.assertEqual(result[0], 200, result)
+                if projected: self.assertEqual(dict(result[1]).get('X-UltraCache-Private-Cache'), 'FILL')
                 if empty:
                     self.assertEqual(result[2], '<html>parent[][][<b>nonce:'+visitor+'</b>!!]actual-public-child</html>')
                 else:
                     self.assertIn('[<b>private:'+visitor+'</b>!!]', result[2])
                     self.assertIn('[private:'+visitor+'][nonce:'+visitor+']', result[2])
-                self.assertEqual(cookies(result[1]).count('per-prepare='+visitor+'; Path=/; HttpOnly'), 1)
-            self.assertEqual(len(finalizers), len(visits))
-            self.assertEqual(lookups, [('A',404)] if pending else [('A',404),('A',404)] if invalid else [('A',404),('B',404),('A',200)])
-            self.assertEqual(renders, ['A'] if pending else ['A','A'] if invalid else ['A','B'])
+                self.assertEqual(cookies(result[1]).count('per-prepare='+visitor+'; Path=/; HttpOnly'), int(not projected or not closure))
+            self.assertEqual(len(finalizers), 0 if wrong_plan else len(visits))
+            if projected:
+                expected_visits = [('A',404),('A',404)] if invalid else [('A',404),('B',404),('A',200)]
+                self.assertEqual(lookups, [(visitor,row['url'],status) for visitor,status in expected_visits for row in recipe['fragments']])
+                self.assertEqual(renders, [(visitor,row['url']) for visitor,status in expected_visits if status==404 for row in recipe['fragments']])
+                contexts = [item[0]['sourceBodyAdmission']['projectionReuse']['context']['publicSemanticContext'] for item in prepared.values()]
+                self.assertEqual(len(set(contexts)), 1, 'Same acquired public meaning must not inherit request-local generations.')
+                self.assertEqual(len({item[2]['publicSourceContext'] for item in prepared.values()}), len(visits),
+                    'Stable meaning must not replace the real current native frame lease.')
+                trace = subprocess.check_output(['varnishlog','-n',str(get.instance),'-d','-g','raw','-i','Debug'], text=True)
+                expected_full = None if wrong_plan or upgrade else 'validated-unused' if closure else 'absent'
+                if expected_full:
+                    self.assertEqual(trace.count('uc-source-projected full='+expected_full), len(visits), trace)
+                else: self.assertNotIn('uc-source-projected full=', trace)
+            else:
+                self.assertEqual(lookups, [('A',404)] if pending else [('A',404),('A',404)] if invalid else [('A',404),('B',404),('A',200)])
+                self.assertEqual(renders, ['A'] if pending else ['A','A'] if invalid else ['A','B'])
             self.assertEqual(len(app.public_calls), len(visits), 'Each real public occurrence runs once per fresh source')
             if pending:
                 key = hashlib.sha256(('complete-source|'+JS_POLICY+'|A').encode()).hexdigest()
@@ -175,3 +242,15 @@ class SourceBodyRuntime(unittest.TestCase):
 
     def test_wrong_original_byte_length_declines_cache_without_changing_original_response(self):
         self.exercise(wrong_length=True)
+
+    def test_native_v2_actual_semantic_tuple_combined_proof_and_only_original_body_reuse(self):
+        self.exercise(projected=True)
+
+    def test_native_v2_false_full_closure_preserves_original_bodies_and_real_issuer(self):
+        self.exercise(projected=True, closure=False)
+
+    def test_native_v2_wrong_actual_plan_declines_only_admission_without_refetch(self):
+        self.exercise(projected=True, wrong_plan=True)
+
+    def test_native_v2_false_proposal_cannot_gain_full_authority_from_finalizer(self):
+        self.exercise(projected=True, closure=False, upgrade=True)

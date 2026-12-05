@@ -53,6 +53,7 @@ static int source_frame_semantic_context(VRT_CTX, const struct continuation *d, 
     char (*representations)[65] = NULL, header_digest[65];
     struct fields *headers = NULL, *field;
     const char **lines = NULL, *content_type = "";
+    const char *reason = "root-header-selection";
     size_t i, n = 0;
     int ok = 0;
     if (!d || !f || !d->public_inventory || !f->count || f->count != d->public_inventory->count ||
@@ -60,15 +61,19 @@ static int source_frame_semantic_context(VRT_CTX, const struct continuation *d, 
         !(units = calloc(f->count,sizeof(*units))) || !(representations = calloc(f->count,sizeof(*representations))) ||
         http_CountHdr(ctx->http_resp,H_Content_Type) > 1 ||
         !delivery_document_headers(ctx->http_resp,&headers,0)) goto done;
+    reason = "root-content-type";
     if (http_CountHdr(ctx->http_resp,H_Content_Type) == 1 &&
         !http_GetHdr(ctx->http_resp,H_Content_Type,&content_type)) goto done;
+    reason = "root-header-allocation";
     for (field = headers; field; field = field->next) {
         if (n == SIZE_MAX/sizeof(*lines)) goto done;
         ++n;
     }
     if (n && !(lines = malloc(n*sizeof(*lines)))) goto done;
     for (field = headers, i = 0; field; field = field->next) lines[i++] = field->line;
+    reason = "root-header-framing";
     if (!delivery_public_semantic_headers(content_type,lines,n,header_digest)) goto done;
+    reason = "native-variant";
     for (i = 0; i < f->count; ++i) {
         const struct delivery_source_frame_unit *u = &f->units[i];
         const struct delivery_inventory_occurrence *o = &d->public_inventory->nodes[i];
@@ -77,18 +82,16 @@ static int source_frame_semantic_context(VRT_CTX, const struct continuation *d, 
             units[i].descriptor = u->descriptor; units[i].occurrences = u->row_occurrences;
         } else {
             const struct inventory_native_pin *pin = o->source ? o->source->pin : NULL;
-            const void *vary = NULL;
-            ssize_t length = 0;
-            if (!pin || !pin->object || !u->view) goto done;
-            if (ObjHasAttr(ctx->req->wrk,pin->object,OA_VARY)) vary = ObjGetAttr(ctx->req->wrk,pin->object,OA_VARY,&length);
-            if (length < 0 || (uintmax_t)length > SIZE_MAX || (!vary && length) ||
-                !delivery_public_semantic_representation(pin->digest,sizeof(pin->digest),vary,(size_t)length,representations[i])) goto done;
+            if (!pin || !u->view || !public_policy(pin->semantic_representation)) goto done;
+            memcpy(representations[i],pin->semantic_representation,65);
             units[i].view = u->view; units[i].representation = representations[i];
             units[i].headers = i ? NULL : header_digest;
         }
     }
+    reason = "tree-context";
     ok = delivery_public_semantic_context(d->public_inventory,f->host,f->application_scope,units,f->count,f->semantic_context);
 done:
+    if (!ok) VSLb(ctx->vsl,SLT_Debug,"uc-source-semantic refused=%s",reason);
     free(lines); clear_fields(headers); free(representations); free(units); return ok;
 }
 /* Called only on the owning frontend after canonical acquisition. Current

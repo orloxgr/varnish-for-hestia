@@ -7,6 +7,8 @@ struct source_body_admission {
     struct delivery_source_body_context context;
     char native_representation[65];
     struct delivery_source_body_candidate *proposal;
+    struct delivery_projected_reuse_candidate *projected;
+    char combined_representation[65], body_binding[65], fast_binding[65];
     struct delivery_reuse_record *record;
     struct delivery_reuse_admitted_fragment *cursor;
     const char *resume_uri; /* owned by this continuation's record/metadata URI */
@@ -15,6 +17,7 @@ struct source_body_admission {
 static void source_body_free(struct source_body_admission *s) {
     if (!s) return;
     delivery_source_body_candidate_free(s->proposal);
+    delivery_projected_reuse_candidate_free(s->projected);
     delivery_reuse_record_free(s->record); free(s);
 }
 /* Actor lock held. No HSH/native lookup from a control worker. */
@@ -30,6 +33,18 @@ static int source_body_context_locked(const struct continuation *d, struct deliv
     memcpy(c->publication,d->reuse_publication,65);
     return delivery_source_body_representation(f->javascript_policy,f->context,representation,c->representation);
 }
+/* The authenticated owning operation negotiates the implemented v2 metadata
+ * receiver only. No global capability, artifact storage or hot-HIT permission. */
+static int source_body_projected_context_locked(const struct continuation *d, struct delivery_projected_reuse_context *c) {
+    struct delivery_source_body_context body;
+    const struct delivery_source_frame *f = d ? d->source_frame : NULL;
+    const char *base = d && d->source_body ? d->source_body->native_representation : d ? d->reuse_representation : NULL;
+    if (!f || !public_policy(f->semantic_context) || !source_body_context_locked(d,&body)) return 0;
+    memset(c,0,sizeof(*c));
+    memcpy(c->javascript_policy,body.javascript_policy,65); memcpy(c->semantic_context,f->semantic_context,65);
+    memcpy(c->publication,body.publication,65); memcpy(c->native_representation,base,65);
+    return delivery_projected_reuse_representation(c->javascript_policy,c->semantic_context,base,c->representation);
+}
 static int source_body_context_json(struct vsb *json, const struct continuation *d) {
     struct delivery_source_body_context c;
     if (!source_body_context_locked(d,&c)) return 1;
@@ -42,13 +57,33 @@ static int source_body_context_json(struct vsb *json, const struct continuation 
     reuse_json_field(json,"publicSourceContext",c.public_context);
     reuse_json_field(json,"publicationDigest",c.publication);
     reuse_json_field(json,"representation",c.representation); VSB_putc(json,'}');
+    {
+        struct delivery_projected_reuse_context fast;
+        if (source_body_projected_context_locked(d,&fast)) {
+            VSB_cat(json,",\"projectionReuseVersion\":1,\"projectionReuseContext\":{\"version\":1");
+            reuse_json_field(json,"role",DELIVERY_PROJECTED_REUSE_ROLE);
+            reuse_json_field(json,"scriptSourceFormat",DELIVERY_SOURCE_BODY_FORMAT);
+            reuse_json_field(json,"javascriptPolicy",fast.javascript_policy);
+            reuse_json_field(json,"publicSemanticContext",fast.semantic_context);
+            reuse_json_field(json,"publicationDigest",fast.publication);
+            reuse_json_field(json,"baseRepresentation",fast.native_representation);
+            reuse_json_field(json,"representation",fast.representation); VSB_putc(json,'}');
+        }
+    }
     return 1;
 }
 static const struct delivery_reuse_candidate *source_body_candidate(const struct continuation *d) {
-    return d && d->source_body && d->source_body->proposal ? d->source_body->proposal->candidate : NULL;
+    const struct source_body_admission *s = d ? d->source_body : NULL;
+    return s ? s->projected ? s->projected->candidate : s->proposal ? s->proposal->candidate : NULL : NULL;
 }
 static const char *source_body_representation(const struct continuation *d) {
     return source_body_candidate(d) ? d->source_body->context.representation : d ? d->reuse_representation : NULL;
+}
+static const char *source_body_finalize_representation(const struct continuation *d) {
+    return d && d->source_body && d->source_body->projected ? d->source_body->combined_representation : source_body_representation(d);
+}
+static const char *source_body_binding(const struct continuation *d) {
+    return d && d->source_body && d->source_body->projected ? d->source_body->body_binding : d ? d->reuse_binding : NULL;
 }
 static int source_body_selected(const struct continuation *d, const struct delivery_fragment *fragment) {
     const struct delivery_reuse_candidate *p = source_body_candidate(d);
@@ -63,13 +98,25 @@ static uint64_t source_body_occurrences(const struct continuation *d) {
 }
 static int source_body_current_locked(const struct continuation *d) {
     struct delivery_source_body_context c;
-    return source_body_candidate(d) && d->source_frame && d->script_source_complete &&
+    const struct source_body_admission *s = d ? d->source_body : NULL;
+    int current = source_body_candidate(d) && d->source_frame && d->script_source_complete &&
         d->source_frame->phase == SOURCE_FRAME_CAPTURED && source_body_context_locked(d,&c) &&
-        delivery_source_body_context_equal(&c,&d->source_body->context) &&
-        delivery_source_body_context_equal(&c,&d->source_body->proposal->context);
+        delivery_source_body_context_equal(&c,&s->context);
+    if (current && s->projected) {
+        struct delivery_projected_reuse_context fast;
+        const char *plan = d->copy_state && d->copy_state->projection ? d->copy_state->projection_digest :
+            d->script_projection_pending ? d->script_projection_pending->digest : NULL;
+        current = plan && source_body_projected_context_locked(d,&fast) &&
+            delivery_source_body_context_equal(&c,&s->projected->body) &&
+            delivery_projected_reuse_context_equal(&fast,&s->projected->fast) && !strcmp(plan,s->projected->plan_digest);
+    } else if (current) current = delivery_source_body_context_equal(&c,&s->proposal->context);
+    return current;
 }
 static void source_body_capture(VRT_CTX, struct continuation *d, const char *wire, size_t length) {
     struct delivery_source_body_candidate *p = NULL;
+    struct delivery_projected_reuse_candidate *projected = NULL;
+    const struct delivery_reuse_candidate *candidate;
+    const struct delivery_source_body_context *proposed_context;
     struct source_body_admission *s = NULL;
     struct delivery_source_body_context context;
     const struct delivery_reuse_descriptor *row;
@@ -79,36 +126,54 @@ static void source_body_capture(VRT_CTX, struct continuation *d, const char *wir
     char evidence[65];
     int valid = 0;
     (void)ctx;
-    if (d->source_body || !d->script_source_complete || !d->script_projection_pending ||
-        !delivery_source_body_candidate_parse(wire,length,&p) ||
-        strcmp(p->candidate->request_id,d->reuse_origin_request) ||
-        strcmp(p->candidate->challenge,d->reuse_origin_challenge)) goto done;
-    for (row = p->candidate->recipe->fragments; row; row = row->next) {
+    if (d->source_body || !d->script_source_complete || !d->script_projection_pending) goto done;
+    if (delivery_source_body_candidate_parse(wire,length,&p)) {
+        candidate = p->candidate; proposed_context = &p->context;
+    } else if (delivery_projected_reuse_candidate_parse(wire,length,&projected)) {
+        candidate = projected->candidate; proposed_context = &projected->body;
+        /* A v2 proposal covers every actual original occurrence, including
+         * original units omitted from the accepted projection. */
+        if (candidate->recipe->occurrences != d->occurrences ||
+            strcmp(projected->plan_digest,d->script_projection_pending->digest)) goto done;
+    } else goto done;
+    if (strcmp(candidate->request_id,d->reuse_origin_request) || strcmp(candidate->challenge,d->reuse_origin_challenge)) goto done;
+    for (row = candidate->recipe->fragments; row; row = row->next) {
         const struct delivery_fragment *body = delivery_fragment_named(d,row->url);
         const struct inventory_boundary_descriptor *boundary;
         for (boundary = d->inventory_manifest->boundaries; boundary && strcmp(boundary->url,row->url); boundary = boundary->next) {}
         if (!boundary || strcmp(boundary->descriptor,row->descriptor) || boundary->occurrences != row->occurrences ||
             !body || body->occurrences != row->occurrences || !body->cache_key || !body->cache_tags || !body->cache_ttl) goto done;
     }
-    if (delivery_reuse_input_projection(p->candidate->recipe->inputs,
+    if (delivery_reuse_input_projection(candidate->recipe->inputs,
         (const unsigned char *)delivery_personal_cookie(d),strlen(delivery_personal_cookie(d)),&frame,&frame_length) != DELIVERY_REUSE_INPUT_OK ||
         !(s = calloc(1,sizeof(*s)))) goto done;
     pthread_mutex_lock(&lock);
     scope = delivery_reuse_current_scope(d);
-    if (scope && source_body_context_locked(d,&context) && delivery_source_body_context_equal(&context,&p->context)) {
+    if (scope && source_body_context_locked(d,&context) && delivery_source_body_context_equal(&context,proposed_context)) {
         struct delivery_reuse_context page = {d->site,d->host,scope->scope,public_registry_epoch,
-            scope->native_policy,scope->wordpress_policy,scope->policy,NULL,NULL,NULL};
+            scope->native_policy,scope->wordpress_policy,scope->policy,context.publication,context.representation,candidate->recipe->digest};
         valid = delivery_reuse_identity_mac(scope->reuse_key,&page,frame,frame_length,evidence) &&
-            !strcmp(evidence,p->candidate->input_evidence);
+            !strcmp(evidence,candidate->input_evidence);
+        if (valid && projected) {
+            struct delivery_projected_reuse_context fast;
+            valid = source_body_projected_context_locked(d,&fast) &&
+                delivery_projected_reuse_context_equal(&fast,&projected->fast) &&
+                delivery_reuse_input_mac(scope->reuse_key,&page,frame,frame_length,s->body_binding);
+            page.representation = fast.representation;
+            valid = valid && delivery_reuse_input_mac(scope->reuse_key,&page,frame,frame_length,s->fast_binding) &&
+                !strcmp(s->fast_binding,projected->fast_binding) &&
+                delivery_projected_reuse_combined(context.representation,fast.representation,
+                    projected->plan_digest,s->combined_representation);
+        }
         if (valid) {
             s->context = context; memcpy(s->native_representation,d->reuse_representation,65);
-            s->proposal = p; p = NULL; d->source_body = s; s = NULL;
-            memcpy(d->reuse_recipe,d->source_body->proposal->candidate->recipe->digest,65);
+            s->proposal = p; p = NULL; s->projected = projected; projected = NULL; d->source_body = s; s = NULL;
+            memcpy(d->reuse_recipe,source_body_candidate(d)->recipe->digest,65);
         }
     }
     pthread_mutex_unlock(&lock);
 done:
-    source_body_free(s); delivery_source_body_candidate_free(p);
+    source_body_free(s); delivery_source_body_candidate_free(p); delivery_projected_reuse_candidate_free(projected);
     delivery_reuse_frame_free(frame,frame_length);
 }
 static int source_body_schedule(VRT_CTX, struct vmod_priv *priv, struct continuation *d) {
@@ -116,7 +181,7 @@ static int source_body_schedule(VRT_CTX, struct vmod_priv *priv, struct continua
     size_t rows = 0;
     const struct delivery_reuse_descriptor *row;
     int sealed, current;
-    if (!s || !s->proposal || s->attempted) return 0;
+    if (!s || !source_body_candidate(d) || s->attempted) return 0;
     s->attempted = 1;
     /* A real complete-source native binding precedes any persistence. This
      * seals the original ledger/plan but installs no output filter yet. */
@@ -124,25 +189,28 @@ static int source_body_schedule(VRT_CTX, struct vmod_priv *priv, struct continua
     if (sealed != 1) return -1;
     pthread_mutex_lock(&lock); current = source_body_current_locked(d); pthread_mutex_unlock(&lock);
     if (!current) return 0;
-    for (row = s->proposal->candidate->recipe->fragments; row; row = row->next) ++rows;
+    for (row = source_body_candidate(d)->recipe->fragments; row; row = row->next) ++rows;
     /* One extra native object lookup per real eligible row; the existing
      * finalizer reserves its own metadata/parent transitions below. */
     if (ctx->req->max_restarts > UINT_MAX-2 || rows > UINT_MAX-ctx->req->max_restarts-2 ||
         !delivery_request_restarts(ctx,ctx->req->max_restarts+(unsigned)rows)) return 0;
     return delivery_reuse_schedule(ctx,priv,d);
 }
-static int source_body_record_current_locked(const struct continuation *d) {
-    const struct source_body_admission *s = d ? d->source_body : NULL;
+static int source_body_record_bytes(const struct continuation *d, const struct delivery_reuse_record *record) {
     const struct delivery_reuse_admitted_fragment *row;
     char digest[65];
-    if (!s || !s->record || !source_body_current_locked(d) ||
-        !delivery_reuse_record_current(d,s->record,delivery_reuse_current_scope(d),1)) return 0;
-    for (row = s->record->fragments; row; row = row->next) {
+    if (!record) return 0;
+    for (row = record->fragments; row; row = row->next) {
         const struct delivery_fragment *f = delivery_fragment_named(d,row->url);
         if (!f || f->length != row->source_byte_length || !source_body_selected(d,f) ||
             !delivery_selection_digest((const unsigned char *)f->html,f->length,digest) || strcmp(digest,row->source_body_sha256)) return 0;
     }
     return 1;
+}
+static int source_body_record_current_locked(const struct continuation *d) {
+    const struct source_body_admission *s = d ? d->source_body : NULL;
+    return s && s->record && source_body_current_locked(d) &&
+        delivery_reuse_record_current(d,s->record,delivery_reuse_current_scope(d),1) && source_body_record_bytes(d,s->record);
 }
 /* The next finite operation uses the same TOP association. Never emit its body. */
 static int source_body_next(VRT_CTX, struct continuation *d) {
@@ -161,18 +229,42 @@ static int source_body_finish(VRT_CTX, struct continuation *d) {
     struct source_body_admission *s = d->source_body;
     struct delivery_source_body_context c;
     struct delivery_reuse_record *record = NULL;
+    struct delivery_projected_reuse_record *projected = NULL;
     int accepted = 0;
+    int parsed = 0;
+    double deadline = ctx->req->objcore ? fmin(d->public_deadline,ctx->req->objcore->t_origin+ctx->req->objcore->ttl) : 0;
     s->resume_uri = d->reuse_metadata_uri;
-    if (!d->reuse_failed && d->reuse_fetched && d->complete && ctx->req->objcore && http_GetStatus(ctx->http_resp) == 200 &&
-        delivery_source_body_record_parse(d->body,d->length,&c,&record) &&
+    if (!d->reuse_failed && d->reuse_fetched && d->complete && ctx->req->objcore && http_GetStatus(ctx->http_resp) == 200) {
+        if (s->projected) {
+            parsed = delivery_projected_reuse_record_parse(d->body,d->length,&projected) &&
+                delivery_projected_reuse_record_matches(projected,s->projected,s->body_binding,d->request_id,d->url);
+            if (parsed) {
+                int full_valid = 0;
+                c = projected->body_context; record = projected->body; projected->body = NULL;
+                if (projected->projection && delivery_reuse_bound_record(d,projected->projection,deadline,1)) {
+                    pthread_mutex_lock(&lock);
+                    full_valid = source_body_current_locked(d) &&
+                        delivery_reuse_record_current_for(d,projected->projection,delivery_reuse_current_scope(d),1,NULL,
+                            s->projected->fast.representation,s->fast_binding) && source_body_record_bytes(d,projected->projection);
+                    pthread_mutex_unlock(&lock);
+                }
+                /* Full facts are checked separately, then always freed. There
+                 * is no artifact writer/discovery/hot-HIT route in this bridge. */
+                VSLb(ctx->vsl,SLT_Debug,"uc-source-projected full=%s",!projected->projection ? "absent" :
+                    full_valid ? "validated-unused" : "declined-unused");
+            }
+        } else parsed = delivery_source_body_record_parse(d->body,d->length,&c,&record);
+    }
+    if (parsed && record &&
         !strcmp(record->request_id,d->request_id) && !strcmp(record->original_url,d->url) &&
         delivery_source_body_context_equal(&c,&s->context) &&
-        delivery_reuse_bound_record(d,record,fmin(d->public_deadline,ctx->req->objcore->t_origin+ctx->req->objcore->ttl),1)) {
+        delivery_reuse_bound_record(d,record,deadline,1)) {
         s->record = record; record = NULL;
         pthread_mutex_lock(&lock); accepted = source_body_record_current_locked(d); pthread_mutex_unlock(&lock);
         if (accepted) s->cursor = s->record->fragments;
     }
     VSLb(ctx->vsl,SLT_Debug,"uc-source-body admission=%s",accepted ? "accepted" : "declined");
+    delivery_projected_reuse_record_free(projected);
     delivery_reuse_record_free(record);
     free(d->body); d->body = NULL; d->length = d->capacity = 0;
     return source_body_next(ctx,d);
@@ -240,6 +332,8 @@ static inline int source_body_context_json(struct vsb *j, const struct continuat
 static inline void source_body_capture(VRT_CTX, struct continuation *d, const char *w, size_t n) { (void)ctx; (void)d; (void)w; (void)n; }
 static inline const struct delivery_reuse_candidate *source_body_candidate(const struct continuation *d) { (void)d; return NULL; }
 static inline const char *source_body_representation(const struct continuation *d) { return d ? d->reuse_representation : NULL; }
+static inline const char *source_body_finalize_representation(const struct continuation *d) { return source_body_representation(d); }
+static inline const char *source_body_binding(const struct continuation *d) { return d ? d->reuse_binding : NULL; }
 static inline int source_body_current_locked(const struct continuation *d) { (void)d; return 0; }
 static inline int source_body_selected(const struct continuation *d, const struct delivery_fragment *f) { (void)d; (void)f; return 0; }
 static inline uint64_t source_body_occurrences(const struct continuation *d) { return d ? d->occurrences : 0; }

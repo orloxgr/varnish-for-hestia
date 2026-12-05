@@ -1,4 +1,4 @@
-"""Dormant v2 codec parity; parsed metadata never supplies native authority."""
+"""Portable v2 codec parity; parsed metadata never supplies native authority."""
 import copy
 import ctypes
 import hashlib

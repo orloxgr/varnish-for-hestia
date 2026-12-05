@@ -1,9 +1,11 @@
 # Projected initial-document reuse proposal
 
-**DRAFT: no native projected-reuse runtime or capability activation.** A dormant
+**DRAFT: no native full projected replay or global capability activation.** The
 portable context/candidate/leaf codec is qualified separately in
 [`projected-reuse-codec.md`](../docs/projected-reuse-codec.md). Parsing is not
-native ownership, signed-finalizer coupling or permission to replay. The qualified
+native ownership, signed-finalizer coupling or permission to replay. A bounded
+owning v2 receiver/BODY bridge has isolated native qualification; actual
+WordPress/early-template coupling remains separate. The qualified
 original-body v1 in `SOURCE-BODY-ADMISSION.md` remains unchanged. This proposes
 one existing journal candidate/finalizer with separately bounded nested grants.
 
@@ -364,7 +366,7 @@ invalid cache entries are ordinary misses, never parking or fake accepted rows.
 ## Remaining locks
 
 The combined v2/nested leaf framing is agreed and has portable codec coverage.
-Native signed-finalizer integration, the exact semantic-header filter, derived
+Actual WordPress/early-template/native signed-finalizer coupling, derived
 ordering/frame-neutral vectors and document-local runtime-ID/CSP/nonce proof
 remain open. Test actual native closure loss with valid body leaf, owner/state/lease changes, eviction,
 equivalent refill, no-refetch MISS, ambiguous metadata and omitted-unit invalidity.

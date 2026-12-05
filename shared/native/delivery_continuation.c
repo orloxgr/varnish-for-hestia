@@ -16,6 +16,8 @@
 #include "delivery_copy_program.h"
 #include "delivery_script_projection.h"
 #include "delivery_source_body_wire.h"
+#include "delivery_projected_reuse_wire.h"
+#include "delivery_public_semantic.h"
 
 /* Separate top-request eligibility storage does not create a continuation. */
 static const char guest_top_token;
@@ -55,6 +57,8 @@ static int source_body_current_locked(const struct continuation *);
 static int source_body_selected(const struct continuation *, const struct delivery_fragment *);
 static uint64_t source_body_occurrences(const struct continuation *);
 static const char *source_body_representation(const struct continuation *);
+static const char *source_body_finalize_representation(const struct continuation *);
+static const char *source_body_binding(const struct continuation *);
 static int source_body_schedule(VRT_CTX, struct vmod_priv *, struct continuation *);
 static int source_body_finish(VRT_CTX, struct continuation *);
 static int source_body_recv(VRT_CTX, struct continuation *);
