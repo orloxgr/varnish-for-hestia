@@ -47,6 +47,13 @@ class SourceWarmFrame(unittest.TestCase):
                 phase = headers.get('X-UltraCache-Delivery-Phase'); role = headers.get('X-UltraCache-Delivery-Public-Source-Role')
                 requested = headers.get('X-UltraCache-Delivery-Source-Frame-Version')
                 self.requests.append(dict(phase=phase, role=role, frameRequested=requested))
+                # The actual application's frame decoder accepts an independent
+                # pure parent, or genuine inline+retention. A Warm resolver is
+                # neither and cannot acquire that contract by copying a flag.
+                if role == 'resolver-v1' and requested == '1' and not (
+                    headers.get('X-UltraCache-Delivery-Inline-Selection-Version') in ('1','2') and
+                    headers.get('X-UltraCache-Delivery-Source-Retention-Version') == '1'):
+                    return 403, '', [('Cache-Control','private, no-store')]
                 raw, fields = super().__call__(path, headers)
                 if role == 'parent-v1' and requested == '1':
                     value = json.loads(raw); source = value['selectedPublic']
@@ -87,6 +94,7 @@ class SourceWarmFrame(unittest.TestCase):
             self.assertEqual(warmed[0], 503 if expired else 200, warmed)
             self.assertEqual(cookies(warmed[1]), [])
             parents = [r for r in app.requests if r['role'] == 'parent-v1']
+            self.assertTrue(all(r['frameRequested'] is None for r in app.requests if r['role']=='resolver-v1'))
             self.assertEqual(len(parents), 1, app.requests)
             self.assertEqual(parents[0]['frameRequested'], '1' if enabled else None, app.requests)
             if expired:

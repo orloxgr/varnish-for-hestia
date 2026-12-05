@@ -58,6 +58,9 @@ registered source-retention and current JavaScript contracts, its real pure
 public-source request negotiates source frame v1. The application supplies the
 source manifest from the same verified, committed, unexpanded ESI snapshot;
 this need not be unoptimized JavaScript or a second WordPress rendering.
+The preceding Warm resolver does not receive frame v1: it has neither pure
+parent authority nor genuine inline-retention authority. The ordinary inline
+resolver's existing contract is unchanged.
 
 Warm already fills the real guest and ordinary parent through the snapshot
 backend. The receipt mode owns metadata only and attaches its token to that
@@ -95,6 +98,13 @@ a synthetic producer, not application collector or browser acceptance. Warm
 controls also reject a mismatched optional source manifest as frame authority
 and refuse an expired source before parent publication; neither obtains a new
 lifetime or an additional rendering.
+
+Actual application qualification exposed a stricter decoder boundary missing
+from the initial mock: emitting frame v1 on the Warm resolver is rejected with
+403, so its parent refill fails. A new focused red pair reproduces that exact
+gate; restricting Warm feature emission to the real pure-parent capture passes
+the pair without widening the application decoder. Real application acceptance
+of this successor remains separate from that native correction.
 
 Real WordPress/WooCommerce/browser acquisition, private admission and no-PHP
 repeat remain a separate required qualification. No production installation or

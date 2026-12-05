@@ -1287,8 +1287,11 @@ VCL_BOOL vmod_delivery_backend(VRT_CTX, struct vmod_priv *priv) {
                 delivery_backend_version(ctx,h_cookie_delivery,compact,&features);
             else http_Unset(ctx->http_bereq,h_cookie_delivery);
             http_ForceHeader(ctx->http_bereq,h_request,d->request_id);
+            /* A Warm resolver is not an inline visitor or a pure parent.
+             * Its independent frame contract starts only at SOURCE_CAPTURE. */
             if (d->phase == D_PREPARE && ((d->source_frame_version == 1 &&
-                (d->source_stage == SOURCE_CAPTURE || d->source_stage == SOURCE_RESOLVER)) ||
+                (d->source_stage == SOURCE_CAPTURE || (d->source_stage == SOURCE_RESOLVER &&
+                 !(d->source_retention && d->source_retention->warm_parent)))) ||
                 source_frame_prepare_version_locked(d,task)))
                 delivery_backend_version(ctx,HDR("X-UltraCache-Delivery-Source-Frame-Version"),compact,&features);
             else http_Unset(ctx->http_bereq,HDR("X-UltraCache-Delivery-Source-Frame-Version"));
