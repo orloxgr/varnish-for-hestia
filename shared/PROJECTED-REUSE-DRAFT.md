@@ -170,7 +170,7 @@ for each occurrence in actual native event-tree preorder:
  LP(scope: "public"|"private") LP(host) LP(url) LP(applicationScope)
  public:
   LP(stable native representation) LP(decoded whole-body SHA256) U64(byteLength)
-  LP(forwarded semantic-header digest)
+  LP(forwarded semantic-header digest; empty for non-forwarded child headers)
   U32(visibleRangeCount) [U64(offset) U64(length)]*
   U32(eventCount) [U64(offset) U32(order) U32(childIndex)]*
  private:
@@ -215,11 +215,20 @@ LP(actual final HTML Content-Type including charset; empty only if absent)
 U32(selectedFieldCount) [LP(lowercase name) LP(trimmed exact value)]*
 ```
 
-The dormant portable helpers frame only explicitly supplied selected fields;
-they do not call the native selector, inspect packed headers, produce a public
-tree digest or grant replay. Runtime integration must retain the existing
+The portable header helper frames only explicitly supplied selected fields;
+it does not choose headers or inspect packed-header storage. The internal native
+producer calls the existing selector on the actual selected root response and
+uses the same already frozen decoded views and actual native pin digest/Vary
+to compute a separate `semantic_context` field. It does not expose a new reply
+field, support bit or reuse grant. Integration retains the existing
 operational/hop/freshness/encoding/length/internal exclusions under their actual
 owner. PHP echoes native semantic metadata; it never invents it.
+
+Current native manifest/selection/pin checks bracket this computation. A missing
+optional semantic digest leaves the original frame ID/context, lease and BODY
+base unchanged; it cannot be interpreted as projected-reuse support. The tree
+canonicalizer neither refetches nor reparses native ESI, changes real extents,
+shortens the original-unit ledger or grants new authority.
 
 Actual final prepare headers remain independently authoritative. A full artifact
 must qualify/retain those exact final headers and their current document-local

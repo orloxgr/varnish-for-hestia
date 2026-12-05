@@ -88,7 +88,56 @@ private evidence: `46e2a5b76be6b962a3247263aa005145df9535ad45cb14207ed5469749f3b
 Shared services were unchanged, no owned references remained, and guarded cleanup
 completed after evidence export.
 
-These helpers have no native caller and do not produce `publicSemanticContext`.
-Actual same-frozen-tree traversal and existing native final-header selection
-integration remain pending. A frame function taking caller-supplied values is
+At C138 these helpers had no native caller and did not produce
+`publicSemanticContext`. A frame function taking caller-supplied values is
 neither proof of native capture nor permission to reuse final document headers.
+
+## Internal same-frozen-tree producer
+
+The subsequent source-frame integration computes an internal `semantic_context`
+on the original selected-parent DELIVER, before prepare JSON. It uses the same
+already decoded frozen unit views, actual selected native pin digest/binary Vary,
+the existing `delivery_document_headers()` selector on the selected root response,
+and separately its actual HTML Content-Type. It performs no second acquisition,
+decoder or renderer. Child CSP/content headers are not forwarded and receive no
+document semantic-header identity. Actual issuer forwarding is unchanged.
+
+The portable tree canonicalizer assigns native event-tree preorder independent of
+acquisition completion/allocation order. It retains each repeated occurrence,
+whole decoded body SHA/length, scopes/variant, root headers, actual private
+descriptor/count, visible ranges and child event order. It verifies structural
+coverage and merges only positive adjacent visible ranges for the digest, leaving
+real zero extents/vector facts intact. Existing native manifest/current-pin checks
+bracket the computation. A missing optional digest clears only that field and
+leaves the original frame ID/context/lease and BODY base unchanged.
+
+Three sequential isolated installed-SDK cycles ran exactly two methods each:
+
+- C139: independent pinned tree frame/storage-invariance and changed-content,
+  topology, variant, header, descriptor and invalid-structure controls. Both pass.
+- C140: existing actual production source-frame projection identity/native-gzip
+  controls. Both pass with the internal producer in the module.
+- C141: after source-comment clarification only, final exact-source independent
+  tree/storage-invariance and actual native-gzip projection controls. Both pass.
+
+Final C141 source archive:
+`ec8e9f2075110e7739adc0fa90729236e404ca9cb23e77432b3ea4c6e96b6e81`;
+module: `5322220c1fcffee752163b03ec4be1b149b30bb4d8f2cd79e4db96afe4c67ffc`;
+private evidence: `d8d63d3cdb17cbb29fe354d9449c1dfbab42abe606fdcd5d6b7852bc0007797b`.
+C139/C140 used module
+`bac7212d1ee02309381ad09d9c0116ce5416042199759dc96cddd630eeef426e`,
+source archives `f7d9fb0181f64a9a36d07dff0fd63855f14f063ff3ab8f8b6d2ce9bdc854b804`
+and `aa056bf9d974571ee9cf1e2faf2cfc604368a2a15c2aafa7dc54ac87f4c9d645`,
+and private evidence hashes
+`0d48e1b84445adf9c06d93305ef4528407b9ab2b2108253a35ecff434a7df644`
+and `32ffacd1ba63a30d637d7e8c5ce965fc5b3cef71adb8842b2dc39146dba59ad3`.
+All cycles ended with terminal owned processes, no owned references, unchanged
+shared service states/PIDs, and evidence export before guarded cleanup. Actual
+native projection cases used default jailed workers.
+
+There is still no new reply field/support bit, VCC entry or FAST admission path.
+The portable tree tests use independent resolved metadata fixtures; normal runtime
+regressions prove the existing path remains intact, not that an emitted FAST tuple
+was observed. Actual authenticated owning tuple/early signed-v2 native coupling,
+final-document header/CSP lifecycle proof and full artifact replay remain separate
+implementation and acceptance gates.

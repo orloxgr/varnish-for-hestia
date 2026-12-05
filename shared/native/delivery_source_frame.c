@@ -3,6 +3,7 @@
  * No public VCC entry or global capability. This is not a private reuse grant.
  */
 #ifdef UC_NATIVE_PUBLIC_PROBE
+#include "delivery_public_semantic.h"
 enum source_frame_phase { SOURCE_FRAME_FROZEN, SOURCE_FRAME_ACTIVE, SOURCE_FRAME_CAPTURED, SOURCE_FRAME_REVOKED };
 struct delivery_source_frame_unit {
     size_t occurrence, parent, ordinal;
@@ -15,6 +16,7 @@ struct delivery_source_frame_unit {
 };
 struct delivery_source_frame {
     char id[65], context[65], manifest[65];
+    char semantic_context[65]; /* internal only; not a new reply/capability */
     char execution_id[65], challenge[65];
     char *site, *host, *url, *application_scope, *entry_mode, *javascript_policy;
     char delivery_id[32];
@@ -42,6 +44,52 @@ static void source_frame_reference(const struct delivery_source_frame *f, size_t
     reuse_hash_lp(&hash,f->id,64); reuse_hash_lp(&hash,f->context,64);
     n = snprintf(number,sizeof(number),"%zu",index); reuse_hash_lp(&hash,number,(size_t)n);
     inventory_native_hex(&hash,result);
+}
+/* Selected-parent DELIVER, before prepare JSON: same actual native pins and
+ * already decoded views. Existing final-header selection owns exclusions.
+ * No acquisition, decoder, renderer, HSH lookup or final-document authority. */
+static int source_frame_semantic_context(VRT_CTX, const struct continuation *d, struct delivery_source_frame *f) {
+    struct delivery_public_semantic_unit *units = NULL;
+    char (*representations)[65] = NULL, header_digest[65];
+    struct fields *headers = NULL, *field;
+    const char **lines = NULL, *content_type = "";
+    size_t i, n = 0;
+    int ok = 0;
+    if (!d || !f || !d->public_inventory || !f->count || f->count != d->public_inventory->count ||
+        f->count > SIZE_MAX/sizeof(*units) || f->count > SIZE_MAX/sizeof(*representations) ||
+        !(units = calloc(f->count,sizeof(*units))) || !(representations = calloc(f->count,sizeof(*representations))) ||
+        http_CountHdr(ctx->http_resp,H_Content_Type) > 1 ||
+        !delivery_document_headers(ctx->http_resp,&headers,0)) goto done;
+    if (http_CountHdr(ctx->http_resp,H_Content_Type) == 1 &&
+        !http_GetHdr(ctx->http_resp,H_Content_Type,&content_type)) goto done;
+    for (field = headers; field; field = field->next) {
+        if (n == SIZE_MAX/sizeof(*lines)) goto done;
+        ++n;
+    }
+    if (n && !(lines = malloc(n*sizeof(*lines)))) goto done;
+    for (field = headers, i = 0; field; field = field->next) lines[i++] = field->line;
+    if (!delivery_public_semantic_headers(content_type,lines,n,header_digest)) goto done;
+    for (i = 0; i < f->count; ++i) {
+        const struct delivery_source_frame_unit *u = &f->units[i];
+        const struct delivery_inventory_occurrence *o = &d->public_inventory->nodes[i];
+        units[i].application_scope = u->application_scope;
+        if (u->private_unit) {
+            units[i].descriptor = u->descriptor; units[i].occurrences = u->row_occurrences;
+        } else {
+            const struct inventory_native_pin *pin = o->source ? o->source->pin : NULL;
+            const void *vary = NULL;
+            ssize_t length = 0;
+            if (!pin || !pin->object || !u->view) goto done;
+            if (ObjHasAttr(ctx->req->wrk,pin->object,OA_VARY)) vary = ObjGetAttr(ctx->req->wrk,pin->object,OA_VARY,&length);
+            if (length < 0 || (uintmax_t)length > SIZE_MAX || (!vary && length) ||
+                !delivery_public_semantic_representation(pin->digest,sizeof(pin->digest),vary,(size_t)length,representations[i])) goto done;
+            units[i].view = u->view; units[i].representation = representations[i];
+            units[i].headers = i ? NULL : header_digest;
+        }
+    }
+    ok = delivery_public_semantic_context(d->public_inventory,f->host,f->application_scope,units,f->count,f->semantic_context);
+done:
+    free(lines); clear_fields(headers); free(representations); free(units); return ok;
 }
 /* Called only on the owning frontend after canonical acquisition. Current
  * native selection checks cannot be delegated to a control request's worker. */
@@ -100,6 +148,9 @@ static inline int delivery_source_frame_freeze(VRT_CTX, struct continuation *d) 
             if (o->source->deadline < f->deadline) f->deadline = o->source->deadline;
         }
     }
+    /* A missing optional digest cannot change the qualified v1 lease/BODY
+     * behavior. No projected caller may infer readiness from its absence. */
+    if (!source_frame_semantic_context(ctx,d,f)) f->semantic_context[0] = 0;
     if (!delivery_inventory_manifest_context(ctx,d,current) || strcmp(current,f->context)) goto fail;
     d->source_frame = f; return 1;
 fail:
