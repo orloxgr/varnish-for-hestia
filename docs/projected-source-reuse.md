@@ -101,3 +101,35 @@ Actual WordPress printing, browser execution/nonces, SQL/currentness, runtime
 registry IDs, authored CSP and optional parallel ESI require their own real
 application acceptance. Synthetic native tests do not establish those results
 or authorize a production release/default activation.
+
+## Real application acceptance recorded for this checkpoint
+
+Native source commit `ca7118275a6db6cdc62b5824334739c95f165168` produced cookie
+module SHA-256 `e049b41ee8cc6fc6a12a857d32c217c67f1762ebdcb7a34031f1c158f5e50592`.
+With the real application checkpoint `928474e3`, separate browser cycles tested
+Native, Defer and Delay, each with two independent natural WooCommerce cart
+owners and two fresh document visits per owner. Another cycle used the actual
+Manual Warm operation before the private Delay visits. All sixteen private
+document visits passed: first FILL and repeat typed HIT per owner, eight actual
+native commits, eight materializations and eight retained HITs.
+
+The independent observer correlated the browser's real response XID through
+native Begin/Link restart ancestry. Each initial document family executed one
+prepare and one signed finalizer; each repeat family executed no PHP phase.
+Original providers ran only on initial fills and the private BODY lookup API
+was not called on repeats. All sixteen real cart nonces passed their ordinary
+application check. Lexical script order, callbacks and private companions ran
+once; shared HTML files and public SQL snapshots remained free of private data.
+The Manual Warm cycle observed one actual source render and ordinary guest HITs
+before private FILL/HIT. These results concern document assembly; normal AJAX
+application calls remain separate requests.
+
+An initial browser-positive run did not qualify the native-event gate because
+its passive log reader discarded the engine's quoted, trailing-NUL diagnostic
+format. A finite exact-enum reader correction and a new complete cycle supplied
+the required stage proof; missing diagnostics were never treated as proof.
+
+This checkpoint does not close authored CSP, consent, optional parallel ESI,
+cold/module or late-boundary combinations for the new FULL path. Previous
+BODY-only or codec acceptance does not qualify those combinations. The overall
+application goal and production/default activation remain separate.
