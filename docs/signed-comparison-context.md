@@ -46,7 +46,32 @@ these checks do not claim zero VCL restarts. No backend retry or original-owner
 resolver fallback was needed. Installed shared services were unchanged, and the
 owned workers and fixture files were removed after evidence export.
 
-These are native HTTP regression results, not successful end-to-end WordPress
-comparison or browser qualification. A real PHP-issued active claim must still
-complete its baseline through the adapter before that broader result can be
-claimed. This change does not publish a release or install anything on a server.
+## Real WordPress comparison
+
+A separate fresh owned fixture used official WordPress 7.1.5, the exact
+539-file UltraCache 3.13.13-dev.1566 package and the qualified native module.
+An authored public shortcode used actual ESI delivery. The fixture used its
+configured default-port localhost authority, a normal PHP front controller and
+fixed loopback routing; canonical URL, signature and local-URL checks were not
+disabled. Real home, robots, static CSS and REST preflights returned HTTP 200
+without redirects before any measurement claim was created.
+
+The real quick source scan completed through seven step operations. The same
+administrator then obtained an actual baseline claim with `optimize-start` and
+completed `optimize-prepare`. Two anonymous iframe visits executed the shipped
+frontend observation function in Chrome. Both documents returned HTTP 200/HIT,
+both observations were complete, and neither reported JavaScript or fragment
+errors. `optimize-save` persisted the baseline as `ready`. Native VSL confirmed
+guest-composition delivery without `guest-grammar` rejection or original-owner
+resolver fallback. These are functionality results, not a latency benchmark.
+
+A separate PHP check against that fixture's real completed scan accepted a fresh
+active comparison claim, then rejected it after the owning cancellation. That
+check loaded the shipped optional preview class explicitly in WP-CLI. Raw saved
+settings and Critical CSS option hashes matched the pre-comparison values.
+All 539 package file hashes remained unchanged. Owned processes and fixture files
+were removed after evidence export; installed shared services were unchanged.
+
+This qualifies the specific public-shortcode baseline flow, without extending
+the claim to every provider, private-fragment configuration or parallel ESI.
+It does not publish a release or install anything on a production server.
