@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.24.36 - 2026-12-08
 
 - Accept the compatible application's signed comparison context on public guest-composition includes when it exactly matches the original request. Preserve full URL identity, public scope, body coverage and fragment-plan checks across standalone, inline and personal selection. Basic is unchanged. See [native comparison context validation](docs/signed-comparison-context.md) for the qualification boundary.
+- Qualify the actual WordPress-issued baseline flow with the compatible UltraCache application: real source scan, claim and preparation, two complete anonymous HTTP 200/HIT browser visits, saved baseline readiness, cancellation rejection and unchanged saved settings. Separate native HTTP and parser controls retain ordinary URL compatibility and strict refusal checks.
 
 ## 0.24.35 - 2026-12-05
 
