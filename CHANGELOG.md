@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Accept the compatible application's signed comparison context on public guest-composition includes when it exactly matches the original request. Preserve full URL identity, public scope, body coverage and fragment-plan checks across standalone, inline and personal selection. Basic is unchanged. See [native comparison context validation](docs/signed-comparison-context.md) for the qualification boundary.
+
 ## 0.24.35 - 2026-12-05
 
 - Fix a native worker crash when source discovery encounters a valid public-fragment ticket publication without a private input recipe. Keep the public ticket available and continue searching for an applicable recipe instead of dereferencing the absent recipe. No new retry, worker restart or cache purge is introduced.
