@@ -59,9 +59,13 @@ without redirects before any measurement claim was created.
 The real quick source scan completed through seven step operations. The same
 administrator then obtained an actual baseline claim with `optimize-start` and
 completed `optimize-prepare`. Two anonymous iframe visits executed the shipped
-frontend observation function in Chrome. Both documents returned HTTP 200/HIT,
-both observations were complete, and neither reported JavaScript or fragment
-errors. `optimize-save` persisted the baseline as `ready`. Native VSL confirmed
+frontend observation function in Chrome. Both documents returned HTTP 200 and
+reported an application cache HIT (`uc-part-hit`). The actual native proxy
+headers were **MISS / fetch-required on the first visit** and
+**HIT / cached-response on the second visit**. The observation's `cacheHit`
+field alone does not establish a native Varnish HIT. Both observations were
+complete, and neither reported JavaScript or fragment errors.
+`optimize-save` persisted the baseline as `ready`. Native VSL confirmed
 guest-composition delivery without `guest-grammar` rejection or original-owner
 resolver fallback. These are functionality results, not a latency benchmark.
 
@@ -75,3 +79,12 @@ were removed after evidence export; installed shared services were unchanged.
 This qualifies the specific public-shortcode baseline flow, without extending
 the claim to every provider, private-fragment configuration or parallel ESI.
 It does not publish a release or install anything on a production server.
+
+Qualification wording corrected on 8 December 2026: the original description
+of "two HTTP 200/HIT visits" conflated application and native proxy cache status.
+The recorded first MISS and second HIT above are the precise native result.
+The published v0.24.36 ZIP, manifest, attached release notes, hashes and tag remain
+unchanged; its release body carries the same correction. A later observation in
+a different application configuration exposed request-local comparison settings
+changing the application's global JavaScript policy. That separate application
+registration problem is not qualified as fixed by this native URL-grammar change.
