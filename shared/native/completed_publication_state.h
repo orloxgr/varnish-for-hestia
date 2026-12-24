@@ -23,6 +23,7 @@ struct completed_publication_record {
     uint64_t declaration_identity, revision;
     double deadline, stored_deadline;
     unsigned state, current;
+    char *url; /* Canonical public route; no response body or visitor state. */
     struct completed_publication_header *headers;
 };
 static inline void completed_publication_record_free(struct completed_publication_record *r) {
@@ -30,7 +31,7 @@ static inline void completed_publication_record_free(struct completed_publicatio
         struct completed_publication_header *h = r->headers;
         r->headers = h->next; free(h->name); free(h);
     }
-    free(r);
+    free(r->url); free(r);
 }
 static inline int completed_publication_record_current(const struct completed_publication_record *r,
     double now, const char *epoch, const char *native, const char *wordpress,

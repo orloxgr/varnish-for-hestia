@@ -226,7 +226,11 @@ $Restrict vcl_recv vcl_synth
 Completed-publication v1 admission on an accepted public-source scope.
 
 $Function INT completed_publication_control(PRIV_TOP, STRING site, STRING native_policy, STRING rules)
-$Restrict vcl_recv
+$Restrict vcl_recv vcl_miss
+
+The generated action selector is shared with the miss path. Actual publication
+control is accepted only from authenticated receive; other contexts decline
+before allocating state or accessing a request body.
 
 Existing authenticated control gate only. Reserve/cancel return HTTP status;
 commit returns -1 for one canonical native snapshot fill, never an origin fetch.

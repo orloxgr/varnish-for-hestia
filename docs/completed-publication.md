@@ -1,7 +1,7 @@
 # Completed public-parent publication, contract v1
 
-Status: implementation in qualification. No native runtime, application pairing,
-release or live installation is established by portable/source checks. This is
+Status: native synthetic-source qualification completed on the matching Linux
+engine. Real WordPress client/source pairing and release remain pending. This is
 not a completed-guest or private reuse capability, and Basic does not use it.
 
 ## Worker contract
@@ -85,6 +85,12 @@ through the real canonical GET/hash/Vary/ESI parse and ordinary object storage.
 The control operation intercepts delivery before ESI children or issuer work.
 No origin fallback, provider render, Warm, retry or new restart budget occurs.
 
+A stored source remains in the ordinary raw-parent namespace. Its current
+receipt enables the existing ordinary-parent fallback for anonymous guests on
+that exact URL, as it already does for Shared/Variant callers. This makes the
+source reachable by ordinary requests without treating it as COMPLETE guest
+HTML or granting private reuse. Other anonymous routes retain their policy.
+
 Only actual positive/cacheable native storage can produce HTTP 200:
 
 ```json
@@ -126,7 +132,7 @@ and partial upload/client abort, invalid source/digest/role/private fields,
 unavailable storage and exhausted admin restart allowance. Check task/pin/body
 cleanup and Basic behavior. A skip because Varnish is unavailable is not a pass.
 
-## Local qualification boundary
+## Qualification and remaining boundary
 
 Portable production-C checks cover reservation supersession, distinct context
 ownership, cancellation, policy/epoch/invalidation changes, absolute expiry and
@@ -136,10 +142,43 @@ isolated Windows invocation supplies only Git-version metadata directly because
 the upstream metadata subprocess assumes a Unix shell. This is not a native C
 compile or VCL runtime qualification.
 
-The current local Windows environment cannot complete the existing whole
-envelope C build: its compiler reports warnings-as-errors in existing sources
-and has no zlib development header. Native build and HTTP/store fixtures are
-explicitly skipped without Varnish/development packages. No VM, production
-service, application publication or live traffic was used for these checks.
-Pairing with the application's completed-source serializer, real native store,
-subsequent ordinary HIT and the remaining race/failure cases above are pending.
+The initial Windows environment could not complete the existing whole-envelope
+C build and skipped native fixtures. Those skips were not qualification. A
+subsequently authorized isolated Linux lab supplied Varnish 9.1.0, upstream
+revision `ffd36e9db9a1ec2bf6637deda180a87d40a13d0f`, its actual matching SDK,
+compiler and zlib. The unmodified build owner compiled the native module with
+warnings as errors into private output using an isolated pkg-config vmoddir.
+Foreground test daemons loaded that exact artifact; no system module or service
+installation was required.
+
+Eleven new native test methods passed, with actual HTTP and native storage:
+
+- Commit returns stored only after native insertion; the following ordinary
+  GET returns the exact imported bytes with HIT and zero provider executions.
+- Four private ESI includes remain parsed source and execute no renderer or
+  provider during control publication.
+- Actual Vary siblings, Variant-cookie projections, scoped exact paths and
+  native TTL reduction retain their distinct representations and lifetimes.
+- Existing real VTC barriers pause the operation after native storage and
+  before its ACK. Cancel, purge, supersession, declaration changes and expiry
+  all reject the obsolete owner; a newer owner remains independently usable.
+- Uncacheable storage and native VCL failure return 503 without origin work.
+  The existing configured restart budget is honored without an increase.
+- Partial chunked upload cancellation and client EOF revoke the operation and
+  release native associations. The test waits for the real 100-continue/body
+  boundary rather than inventing a product upload lease.
+- Invalid source bindings/private fields are rejected, and Basic retains its
+  normal HIT without advertising this capability.
+
+Ten adjacent native compatibility tests also passed: the eight existing raw
+source-retention cases, original cold/warm owner delivery, and zero-fragment
+native HIT with private downstream delivery. Initial failed evidence was kept
+separately: it exposed a VCC shared-selector restriction and a raw-parent versus
+COMPLETE-guest namespace mismatch, both corrected before these passes. Fixture
+declaration/failure-injection errors were corrected without weakening product
+checks.
+
+This establishes matching-engine synthetic-source behavior. It does not
+establish real WordPress collector/client pairing, every supported ABI or
+production acceptance. No live traffic, Hestia panel edit, new checkpoint or
+public release was involved. Real application pairing remains the next gate.

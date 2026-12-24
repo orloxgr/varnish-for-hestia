@@ -479,6 +479,7 @@ VCL_VOID vmod_guest_select(VRT_CTX, VCL_STRING site, VCL_STRING policy, VCL_STRI
     struct public_declaration *p;
     const char *host = NULL, *identity;
     char digest[65];
+    int imported = 0;
     int shared = g && !g->eligible && g->original_cookie &&
         delivery_selection_all_shared(g->original_cookie,rules);
     int public = g && !g->eligible && !shared && g->original_cookie &&
@@ -499,12 +500,22 @@ VCL_VOID vmod_guest_select(VRT_CTX, VCL_STRING site, VCL_STRING policy, VCL_STRI
          * equality proof; classification alone never grants a guest result. */
         g->projected_fill = p->public_source && p->public_projection;
         g->public_esi = p->guest_public_esi;
+        /* A completed import is an ordinary raw parent, never a guest grant.
+         * Anonymous guests may use the same existing ordinary-parent fallback
+         * as Shared/Variant callers, before any application compilation. */
+        for (const struct completed_publication_record *r = p->completed_publications; r; r = r->next)
+            if (r->state == CP_STORED && r->url && r->stored_deadline > VTIM_real() &&
+                !strcmp(r->url,ctx->http_req->hd[HTTP_HDR_URL].b) &&
+                completed_publication_record_current(r,VTIM_real(),public_registry_epoch,
+                    policy,p->wordpress_policy,p->identity,p->public_fill_revision)) {
+                imported = 1; break;
+            }
     }
     pthread_mutex_unlock(&lock);
     if (!g->policy) return;
     g->native_policy = strdup(policy); g->rules = strdup(rules ? rules : "");
     g->site = strdup(site); g->host = strdup(host); g->url = strdup(ctx->http_req->hd[HTTP_HDR_URL].b);
-    g->shared_candidate = shared || public;
+    g->shared_candidate = shared || public || imported;
     if (!g->native_policy || !g->rules || !g->wordpress_policy || !g->scope || !g->epoch || !g->site || !g->host || !g->url) {
         VRT_fail(ctx,"Guest policy snapshot unavailable"); return;
     }

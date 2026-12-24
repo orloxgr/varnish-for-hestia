@@ -259,6 +259,7 @@ static int completed_publication_arm(VRT_CTX, struct continuation *d,
 }
 VCL_INT vmod_completed_publication_control(VRT_CTX, struct vmod_priv *priv,
     VCL_STRING site, VCL_STRING native, VCL_STRING rules) {
+    if (ctx->method != VCL_MET_RECV) return 503;
     struct continuation *d = completed_publication_owner(priv);
     struct delivery_public_projection *projection = NULL, *resolved = NULL;
     struct delivery_public_selection *source = NULL;
@@ -330,7 +331,7 @@ VCL_INT vmod_completed_publication_control(VRT_CTX, struct vmod_priv *priv,
         }
         struct public_fill_receipt *fill = calloc(1,sizeof(*fill));
         r = calloc(1,sizeof(*r));
-        if (!r || !fill || serial == UINT64_MAX || !reuse_random_id(r->token) ||
+        if (!r || !fill || !(r->url = strdup(url)) || serial == UINT64_MAX || !reuse_random_id(r->token) ||
             !completed_publication_bind_headers(r,ctx->http_req,projection,rules)) {
             if (r) completed_publication_record_free(r);
             free(fill); r = NULL; status = 503; reason = "publication-allocation"; goto done;
@@ -452,7 +453,7 @@ static int completed_publication_recv(VRT_CTX, struct continuation *d) {
 VCL_INT vmod_completed_publication_deliver(VRT_CTX, struct vmod_priv *priv) {
     struct continuation *d = priv->priv;
     if (!vmod_completed_publication_active(ctx,priv)) return 0;
-    int status = http_GetStatus(ctx->http_resp) == 200 ? 409 : 503;
+    int status = 503;
     if (d->completed_publication->phase == 2 && source_retention_finish(ctx,d) && d->source_retention->stored) {
         pthread_mutex_lock(&lock);
         struct public_declaration *p = public_declaration(d->site,d->host,d->selection_scope);
@@ -465,8 +466,13 @@ VCL_INT vmod_completed_publication_deliver(VRT_CTX, struct vmod_priv *priv) {
         }
         pthread_mutex_unlock(&lock);
     }
-    if (status != 200) completed_publication_reply(d,(unsigned)status,"rejected",
-        status == 409 ? "publication-not-current" : "publication-store-failed",NULL);
+    if (status != 200) {
+        pthread_mutex_lock(&lock);
+        status = completed_publication_current_locked(d) ? 503 : 409;
+        pthread_mutex_unlock(&lock);
+        completed_publication_reply(d,(unsigned)status,"rejected",
+            status == 409 ? "publication-not-current" : "publication-store-failed",NULL);
+    }
     d->completed_publication->phase = 3;
     return status;
 }
