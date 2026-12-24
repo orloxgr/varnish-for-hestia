@@ -26,8 +26,9 @@ cached public pages with each visitor's personal fragments on the server.
   [release notes](https://github.com/orloxgr/varnish-for-hestia/releases/latest).
 
 The installer installs the signed Varnish package when needed and builds the
-addon's native extension against the installed Varnish SDK. An existing unmanaged
-Varnish installation requires [explicit adoption](docs/administration.md#adopt-an-existing-native-cache).
+addon's native extension against the installed Varnish SDK with `-O2`, retaining
+its existing assertions and validation. See [native build validation](docs/native-build.md).
+An existing unmanaged Varnish installation requires [explicit adoption](docs/administration.md#adopt-an-existing-native-cache).
 
 ## Install
 

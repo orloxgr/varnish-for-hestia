@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.38 - 2026-12-24
+
+- Compile the native cookie module with `-O2`. Preserve all existing assertions, hash algorithms, ownership, expiry, mutation and purge checks. The installer includes the builder in its signature, so an ordinary upgrade rebuilds the module with the corrected flags.
+- Qualify the uninstrumented build with a roughly 953 KiB public source, four private appearances and three descriptors: exact HTML and gzip output remain identical. Two additional native controls verify real-purge revocation and rejection of another backend's mutation receipt. Private lab profiling attributes substantial CPU time to repeated large-body hashes; these isolated single-owner results are not a production latency guarantee. See [native build validation](docs/native-build.md).
+
 ## 0.24.37 - 2026-12-24
 
 - Let a compatible UltraCache collector publish its completed public parent directly into native Varnish storage through authenticated Reserve/Commit operations. Preserve current policy, representation, expiry, purge and ownership checks; publication does not execute private renderers or share private output. Basic remains unchanged.

@@ -165,7 +165,7 @@ def build():
                 if private_reuse[5]: (folder/'uc_engine_req_stash.h').write_bytes(private_reuse[5])
                 if private_reuse[6]: (folder/'uc_engine_vcc_interface.h').write_bytes(private_reuse[6])
             command('python3',tool,'cookie_handoff.vcc',cwd=folder)
-            command('cc','-Wall','-Wextra','-Werror','-fPIC','-shared','-pthread',
+            command('cc','-O2','-Wall','-Wextra','-Werror','-fPIC','-shared','-pthread',
                     '-I'+str(include),'-I.',*compression['compileFlags'],'cookie_handoff.c','delivery_envelope.c','delivery_public_inventory.c','delivery_public_view.c','delivery_copy_program.c','vcc_if.c',
                     '-o','libvmod_cookie_handoff.so','-lm',*compression['linkFlags'],cwd=folder)
             output=folder/'libvmod_cookie_handoff.so'
