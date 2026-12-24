@@ -274,6 +274,11 @@ VCL_INT vmod_completed_publication_control(VRT_CTX, struct vmod_priv *priv,
     int status = 400, locked = 0, armed = 0;
     if (!d) return 503;
     operation = reuse_single(ctx->http_req,HDR("X-UltraCache-Operation"));
+    if (operation && (!strcmp(operation,"completed-publication-reserve") ||
+        !strcmp(operation,"completed-publication-commit") || !strcmp(operation,"completed-publication-cancel")))
+        d->completed_publication->operation = !strcmp(operation,"completed-publication-reserve")
+            ? "completed-publication-reserve" : !strcmp(operation,"completed-publication-commit")
+            ? "completed-publication-commit" : "completed-publication-cancel";
     scope = reuse_single(ctx->http_req,HDR("X-UltraCache-Public-Selection-Scope"));
     host = reuse_single(ctx->http_req,H_Host);
     id = reuse_single(ctx->http_req,CP_HEADER("Id")); url = reuse_single(ctx->http_req,CP_HEADER("URL"));
@@ -426,6 +431,11 @@ VCL_BOOL vmod_completed_publication_active(VRT_CTX, struct vmod_priv *priv) {
         VRT_fail(ctx,"Completed publication cannot pipe to origin"); return 0;
     }
     return active;
+}
+VCL_STRING vmod_completed_publication_operation(VRT_CTX, struct vmod_priv *priv) {
+    const struct continuation *d = priv->priv;
+    return !ctx->req->esi_level && d && d->completed_publication
+        ? d->completed_publication->operation : NULL;
 }
 static int completed_publication_recv(VRT_CTX, struct continuation *d) {
     struct completed_publication_operation *op = d->completed_publication;

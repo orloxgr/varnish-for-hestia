@@ -46,6 +46,9 @@ class CompletedPublicationRuntime(unittest.TestCase):
             client.request('PURGE','/__ultracache-vcl-contract-v2',body=body,headers=actual)
             response=client.getresponse(); content=response.read()
             self.assertIn('no-store',response.getheader('Cache-Control',''))
+            self.assertEqual(response.getheader('X-UltraCache-VCL-Auth'),'token')
+            self.assertEqual(response.getheader('X-UltraCache-VCL-Operation'),'completed-publication-'+operation)
+            self.assertEqual(response.getheader('X-UltraCache-VCL-Adapter'),'ultracache-hestia-v2')
             return response.status,json.loads(content)
         finally:client.close()
 

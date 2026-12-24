@@ -140,6 +140,10 @@ sub hvh_exact_http_purge {
 }
 
 sub vcl_synth {
+    if (cookie_handoff.completed_publication_operation()) {
+        set req.http.X-HVH-Control = "2";
+        set req.http.X-UltraCache-Operation = cookie_handoff.completed_publication_operation();
+    }
     if (req.http.X-HVH-Control == "2") {
         set resp.http.X-UltraCache-VCL-Contract = "2";
         set resp.http.X-UltraCache-VCL-Adapter = "ultracache-hestia-v2";

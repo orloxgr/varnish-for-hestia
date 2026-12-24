@@ -1,7 +1,8 @@
 # Completed public-parent publication, contract v1
 
-Status: native synthetic-source qualification completed on the matching Linux
-engine. Real WordPress client/source pairing and release remain pending. This is
+Status: matching native synthetic-source qualification and real WordPress
+zero-private-source pairing passed. Full private-request pairing and release
+remain separate gates. This is
 not a completed-guest or private reuse capability, and Basic does not use it.
 
 ## Worker contract
@@ -12,6 +13,9 @@ the source-qualified native build. No ordinary caller header grants this mode.
 All operations use the existing loopback/site-token authenticated
 `PURGE /__ultracache-vcl-contract-v2` owner with `X-UltraCache-Contract: 2`,
 the existing site token and `X-UltraCache-Public-Selection-Scope`.
+Replies retain the existing authenticated control contract, adapter, auth and
+exact operation headers, including after the canonical GET restart. The
+adapter restores this response context from native ownership, not caller fields.
 
 The worker supplies actual intended `Host`, `X-Forwarded-Proto` and `Accept`,
 plus any other request fields named in the public response's `Vary`. It sends
@@ -101,6 +105,9 @@ Responses may also carry the reserve epoch/policies. The stored deadline is
 bounded by the source deadline and the real native TTL. A prior committed
 operation is not renewed by another control call. A raw parent is not a COMPLETE
 guest object; actual private/session/issuer work retains its existing owner.
+JSON deadlines are finite Unix-second numbers and may contain a fractional
+part. Clients must preserve that value and its original bound without coercing
+numeric strings or rounding a receipt into a renewed lifetime.
 
 ### Cancel and failures
 
@@ -178,7 +185,18 @@ COMPLETE-guest namespace mismatch, both corrected before these passes. Fixture
 declaration/failure-injection errors were corrected without weakening product
 checks.
 
-This establishes matching-engine synthetic-source behavior. It does not
-establish real WordPress collector/client pairing, every supported ABI or
-production acceptance. No live traffic, Hestia panel edit, new checkpoint or
-public release was involved. Real application pairing remains the next gate.
+Real WordPress pairing with UltraCache 3.13.13-dev.1791 also passed through its
+normal installation, schema initialization and settings owner on an existing
+isolated fixture. Actual capture/SQL/collector/client/export completed one
+Reserve/Commit, followed by an ordinary HTTP 200 HIT with identical current
+source bytes and independently counted zero source/provider HTTP requests.
+The original plugin/files, custom tables/data and journalled configuration were
+restored. A focused installed-parser check separately verified numeric deadline
+types. This pairing exposed and corrected the client integer-only deadline
+assumption and missing authenticated control metadata after the native restart.
+
+The joint proof uses a public body with zero private fragments. The synthetic
+four-private-include native test remains separate from real four-private
+WordPress request/session acceptance. These results establish neither every ABI
+nor a theme-render benchmark or production acceptance. No live traffic, Hestia
+panel edit, new checkpoint or public release was involved.

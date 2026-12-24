@@ -240,6 +240,12 @@ $Restrict vcl_recv vcl_deliver vcl_pass vcl_pipe
 
 Native-owned completed-publication operation, not a browser field.
 
+$Function STRING completed_publication_operation(PRIV_TOP)
+$Restrict vcl_synth
+
+Read the fixed authenticated operation across the owned canonical restart so
+the adapter can retain its existing control response metadata.
+
 $Function INT completed_publication_deliver(PRIV_TOP)
 $Restrict vcl_deliver
 
