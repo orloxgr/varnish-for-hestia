@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.37 - 2026-12-24
+
+- Let a compatible UltraCache collector publish its completed public parent directly into native Varnish storage through authenticated Reserve/Commit operations. Preserve current policy, representation, expiry, purge and ownership checks; publication does not execute private renderers or share private output. Basic remains unchanged.
+- Preserve authenticated operation responses across the native restart and retain the original upload's exact Accept-Encoding input separately from Varnish's canonical GET normalization. Changed varied inputs still fail validation, while an ordinary gzip browser request can HIT the stored parent without an origin call.
+- Qualify the paired flow with UltraCache 3.13.13-dev.1792 in an isolated real WordPress installation: one source render, two independent visitors with four private parts each, an authenticated stored response, a native HIT for the second visitor, and actual nonce acceptance/rejection. Collector errors and private output in the public parent are absent. These are functional results, not a production performance claim.
+
 ## 0.24.36 - 2026-12-08
 
 - Accept the compatible application's signed comparison context on public guest-composition includes when it exactly matches the original request. Preserve full URL identity, public scope, body coverage and fragment-plan checks across standalone, inline and personal selection. Basic is unchanged. See [native comparison context validation](docs/signed-comparison-context.md) for the qualification boundary.

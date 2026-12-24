@@ -1,8 +1,8 @@
 # Completed public-parent publication, contract v1
 
-Status: matching native synthetic-source qualification and real WordPress
-zero-private-source pairing passed. Full private-request pairing and release
-remain separate gates. This is
+Status: matching native qualification and real WordPress zero-private and
+four-private pairing passed within the boundaries documented below. Release
+publication remains a separate step. This is
 not a completed-guest or private reuse capability, and Basic does not use it.
 
 ## Worker contract
@@ -195,8 +195,28 @@ restored. A focused installed-parser check separately verified numeric deadline
 types. This pairing exposed and corrected the client integer-only deadline
 assumption and missing authenticated control metadata after the native restart.
 
-The joint proof uses a public body with zero private fragments. The synthetic
-four-private-include native test remains separate from real four-private
-WordPress request/session acceptance. These results establish neither every ABI
-nor a theme-render benchmark or production acceptance. No live traffic, Hestia
-panel edit, new checkpoint or public release was involved.
+Subsequent real pairing with UltraCache 3.13.13-dev.1792 passed 20 checks using
+four private parts and two independent visitors. The application rendered the
+source once; its autonomous collector received authenticated Reserve and stored
+Commit responses. The second ordinary visit received a native HIT and its own
+four private outputs through one prepare request, without another source render.
+Each visitor's four providers executed once, and collector/control requests
+executed none. Actual WordPress POSTs accepted the current visitor's nonce and
+rejected the other visitor's nonce. Collector errors and private output in the
+public parent were absent; the original application files/data were restored.
+
+This pairing exposed a native restart mismatch: the engine normalizes the
+upload transport's Accept-Encoding before re-entering the canonical GET. The
+publication owner now retains the exact original input digest on its existing
+TOP lifetime. A focused native regression reproduced the old rejection and
+verified storage followed by an ordinary gzip GET with HIT, exact public bytes
+and zero origin work. Changed varied inputs still fail before storage and when
+requesting a past receipt. Four private includes remain unexecuted during
+publication. This focused regression and the real four-private pairing used the
+same corrected native build; the earlier suites above were not repeated for
+release metadata changes.
+
+These results establish neither every engine ABI nor a theme-render benchmark,
+an optional parallel-ESI performance gain or production acceptance. Qualification
+did not involve live traffic, Hestia panel edits or a new checkpoint. Public
+release publication and installation remain separate operations.
