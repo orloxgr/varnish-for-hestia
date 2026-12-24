@@ -59,7 +59,8 @@ static int completed_publication_bind_headers(struct completed_publication_recor
     return valid;
 }
 static int completed_publication_vary_matches(const struct http *hp,
-    struct completed_publication_record *r, const struct delivery_public_selection *source) {
+    struct completed_publication_record *r, const struct delivery_public_selection *source,
+    const char original_accept_encoding[65]) {
     for (const struct delivery_header *field = source->headers; field; field = field->next) {
         if (!delivery_header_name(field->line,"Vary")) continue;
         const char *at = strchr(field->line,':')+1;
@@ -73,8 +74,13 @@ static int completed_publication_vary_matches(const struct http *hp,
             if (!name) return 0;
             memcpy(name,at,length); name[length] = 0;
             if (!strcmp(name,"*") || !strncasecmp(name,"X-UltraCache-Completed-Publication-",
-                sizeof("X-UltraCache-Completed-Publication-")-1) ||
-                !completed_publication_header_digest(hp,name,NULL,0,actual)) { free(name); return 0; }
+                sizeof("X-UltraCache-Completed-Publication-")-1)) { free(name); return 0; }
+            /* cnt_recv normalizes A-E even on return(restart), and a backend
+             * may select its own encoding. Bind the exact committing input
+             * retained by this TOP owner, including duplicates/absence; never
+             * compare those transport rewrites to the original reservation. */
+            if (!strcasecmp(name,"Accept-Encoding")) memcpy(actual,original_accept_encoding,65);
+            else if (!completed_publication_header_digest(hp,name,NULL,0,actual)) { free(name); return 0; }
             struct completed_publication_header *h = r->headers;
             while (h && strcasecmp(h->name,name)) h = h->next;
             if (h) memcpy(expected,h->digest,65);
@@ -148,9 +154,10 @@ static int completed_publication_current_locked(const struct continuation *d) {
 static int completed_publication_vary_current_locked(VRT_CTX, const struct continuation *d) {
     const struct public_declaration *p = public_declaration(d->site,d->host,d->selection_scope);
     struct completed_publication_record *r = completed_publication_find(p,d->completed_publication->token);
-    return r && d->source_retention && d->source_retention->source &&
-        completed_publication_vary_matches(ctx->http_bereq ? ctx->http_bereq : ctx->http_req,
-            r,d->source_retention->source);
+    const struct http *hp = ctx->method == VCL_MET_BACKEND_RESPONSE ? ctx->http_bereq : ctx->http_req;
+    return hp && r && d->source_retention && d->source_retention->source &&
+        completed_publication_vary_matches(hp,r,d->source_retention->source,
+            d->completed_publication->original_accept_encoding);
 }
 static int completed_publication_reply(struct continuation *d, unsigned status, const char *state,
     const char *reason, const struct completed_publication_record *r) {
@@ -230,7 +237,8 @@ static int completed_publication_arm(VRT_CTX, struct continuation *d,
     struct source_retention *s = calloc(1,sizeof(*s));
     struct handoff *entry = calloc(1,sizeof(*entry));
     struct completed_publication_operation *op = d->completed_publication;
-    if (!s || !entry) { free(s); free(entry); delivery_selection_free(source); return 0; }
+    if (!s || !entry || !completed_publication_header_digest(ctx->http_req,"Accept-Encoding",NULL,0,
+        op->original_accept_encoding)) { free(s); free(entry); delivery_selection_free(source); return 0; }
     d->source_retention = s; s->source = source;
     s->declaration_identity = r->declaration_identity; s->revision = r->revision;
     memcpy(s->epoch,r->epoch,65); memcpy(s->receipt,r->token,65);

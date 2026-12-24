@@ -14,23 +14,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'src'))
 from vcl import PROFILES, render
 
 
-def program(profile, *, backend_response='', bypass_cookies=None, cookie_delivery=None, cookie_policies=None, site_settings=None, other_profile=None, config=None):
+def program(profile, *, backend_response='', bypass_cookies=None, cookie_delivery=None, cookie_policies=None, site_settings=None, other_profile=None, config=None, public_host='example.test', backend_ip='127.0.0.1'):
     state = {'owners': {'alice': {'enabled': True, 'suspended': False, 'package': 'default', 'sites': {
-        'example.test': {'id': 'a'*32, 'aliases': [], 'profile': profile, 'token': 'A'*32,
+        public_host: {'id': 'a'*32, 'aliases': [], 'profile': profile, 'token': 'A'*32,
                          'enabled': True, 'suspended': False, 'custom_recv': '',
                          'custom_backend_response': backend_response, 'bypass_cookies': bypass_cookies or [], 'cookie_delivery': cookie_delivery, 'cookie_policies': cookie_policies}}}}}
-    state['owners']['alice']['sites']['example.test'].update(site_settings or {})
+    state['owners']['alice']['sites'][public_host].update(site_settings or {})
     if config:
         if set(config) != {'cookie_policies'}: raise ValueError('Unsupported native fixture configuration')
         state['cookie_policies'] = config['cookie_policies']
     if other_profile:
         import copy
-        other=copy.deepcopy(state['owners']['alice']['sites']['example.test'])
+        other=copy.deepcopy(state['owners']['alice']['sites'][public_host])
         other.update(id='c'*32,profile=other_profile,token='C'*32)
         state['owners']['alice']['sites']['other.test']=other
     from cookie_migration import migrate_state
     migrate_state(state)
-    source = render(state, {'origin_ip': '127.0.0.1', 'origin_port': 8080}).replace('"8080"', '"${s1_port}"', 1)
+    source = render(state, {'origin_ip': backend_ip, 'origin_port': 8080}).replace('"8080"', '"${s1_port}"', 1)
     module = os.environ.get('SCP_TEST_COOKIE_MODULE')
     if module:
         source = source.replace('import cookie_handoff;', 'import cookie_handoff from "'+module+'";')

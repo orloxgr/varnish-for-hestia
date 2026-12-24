@@ -267,6 +267,7 @@ struct source_retention {
 };
 struct completed_publication_operation {
     char token[65], context[65], id[65];
+    char original_accept_encoding[65]; /* Exact upload input before native restart normalization. */
     const char *operation; /* Fixed authenticated opcode, retained over restart. */
     char *reply, *scheme, *accept, *control_site, *control_host, *control_scope;
     size_t reply_length;

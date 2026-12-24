@@ -2,6 +2,7 @@
 import base64
 import concurrent.futures
 import contextlib
+import gzip
 import hashlib
 import http.client
 import json
@@ -142,6 +143,46 @@ class CompletedPublicationRuntime(unittest.TestCase):
             expired=dict(headers); expired[PREFIX+'Deadline']=str(time.time()-1)
             self.assertEqual(self.request(get,'commit',expired,json.dumps(self.payload(reservation,projection)))[0],409)
             self.assertEqual(self.request(get,'commit',headers,json.dumps(self.payload(reservation,projection)))[0],503)
+            self.assertEqual(calls,[])
+
+    def test_upload_encoding_survives_native_restart_without_ignoring_vary(self):
+        fixture,calls=self.fixture()
+        with fixture as get:
+            self.declare(get)
+            headers,reservation,projection=self.reserve(get,extra={'Accept-Encoding':'gzip, deflate'})
+            value=self.payload(reservation,projection)
+            value['selectedPublic']['headers'].append('Vary: Accept-Encoding')
+            status,reply=self.request(get,'commit',headers,json.dumps(value))
+            self.assertEqual((status,reply['status']),(200,'stored'),reply)
+            client=http.client.HTTPConnection(*get.endpoint,timeout=15)
+            try:
+                client.request('GET','/',headers=dict(get.request_headers,Accept='text/html',
+                    **{'Accept-Encoding':'gzip','X-Forwarded-Proto':'https'}))
+                response=client.getresponse(); body=response.read()
+                if response.getheader('Content-Encoding')=='gzip':body=gzip.decompress(body)
+                self.assertEqual(response.status,200)
+                self.assertEqual(response.getheader('X-Hestia-Varnish'),'HIT')
+                self.assertEqual(body,b'<html>completed public source</html>')
+            finally:client.close()
+            self.assertEqual(calls,[])
+            self.assertEqual(self.request(get,'commit',headers,json.dumps(value))[0],200)
+            changed=dict(headers); changed['Accept-Encoding']='identity'
+            self.assertEqual(self.request(get,'commit',changed,json.dumps(value))[0],409)
+            self.assertEqual(calls,[])
+            # A changed varied input is also refused before the first store.
+            headers,reservation,projection=self.reserve(get,'2'*64,{'Accept-Encoding':'gzip, deflate'})
+            value=self.payload(reservation,projection)
+            value['selectedPublic']['headers'].append('Vary: Accept-Encoding')
+            headers['Accept-Encoding']='identity'
+            self.assertEqual(self.request(get,'commit',headers,json.dumps(value))[0],409)
+            self.assertEqual(calls,[])
+            headers,reservation,projection=self.reserve(get,'3'*64,{'Accept-Encoding':'gzip, deflate'})
+            html=('<html>'+''.join('<esi:include src="/private-part?slot=%d"/>'%i for i in range(4))+'</html>').encode()
+            value=self.payload(reservation,projection,html); selected=value['selectedPublic']; selected['occurrences']=4
+            selected['headers']=[h.replace('Count: 0','Count: 4') for h in selected['headers']]
+            selected['headers']+=['Surrogate-Control: ESI/1.0','X-UltraCache-ESI-Shared-Parent: 1','Vary: Accept-Encoding']
+            status,reply=self.request(get,'commit',headers,json.dumps(value))
+            self.assertEqual((status,reply['status']),(200,'stored'),reply)
             self.assertEqual(calls,[])
 
     def test_four_private_includes_are_parsed_but_never_executed_by_publication(self):

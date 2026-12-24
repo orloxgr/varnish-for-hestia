@@ -1,6 +1,7 @@
 """Read real HTTP header fields: cookie commas are not header separators."""
 import contextlib
 import http.client
+import ipaddress
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -22,8 +23,17 @@ def policy_for_choices(profile,choices):
 
 
 @contextlib.contextmanager
-def proxy(profile, respond, transform=None, delivery=None, policies=None, management=False, site_settings=None, ports=(0,0),other_profile=None,daemon_parameters=(),allow_post=False,configuration=None,request_body=False,coalesce_response=False):
-    """An isolated origin and daemon; never load/restart the installed service."""
+def proxy(profile, respond, transform=None, delivery=None, policies=None, management=False, site_settings=None, ports=(0,0),other_profile=None,daemon_parameters=(),allow_post=False,configuration=None,request_body=False,coalesce_response=False, *, external_backend=None, public_host='example.test', public_scheme='https'):
+    """Own an isolated daemon; an external loopback backend keeps its owner.
+
+    External mode starts no mock origin and never stops the caller's backend.
+    Host dispatch and backend routing still use the normal product renderer.
+    """
+    if public_scheme not in ('http','https'):raise ValueError('Expected HTTP or HTTPS fixture scheme')
+    if external_backend is not None:
+        host,port=external_backend
+        if not ipaddress.ip_address(host).is_loopback or type(port) is not int or not 1<=port<=65535:
+            raise ValueError('External fixture backend must be a loopback endpoint')
     class Origin(BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
 
@@ -69,14 +79,18 @@ def proxy(profile, respond, transform=None, delivery=None, policies=None, manage
             pass
 
     if allow_post:Origin.do_POST=Origin.do_GET
-    origin = ThreadingHTTPServer(('127.0.0.1', ports[0]), Origin)
-    thread = threading.Thread(target=origin.serve_forever, daemon=True)
-    thread.start()
+    origin = thread = None
+    if external_backend is None:
+        origin = ThreadingHTTPServer(('127.0.0.1', ports[0]), Origin)
+        thread = threading.Thread(target=origin.serve_forever, daemon=True)
+        thread.start()
+        backend=('127.0.0.1',origin.server_port)
+    else:backend=external_backend
     daemon = None
     try:
         with tempfile.TemporaryDirectory(prefix='hvh-cookie-http-') as folder:
             root = Path(folder)
-            source = program(profile, cookie_delivery=delivery, cookie_policies=policies, site_settings=site_settings,other_profile=other_profile,config=configuration).replace('${s1_port}', str(origin.server_port))
+            source = program(profile, cookie_delivery=delivery, cookie_policies=policies, site_settings=site_settings,other_profile=other_profile,config=configuration,public_host=public_host,backend_ip=backend[0]).replace('${s1_port}', str(backend[1]))
             module = os.environ.get('SCP_TEST_COOKIE_MODULE')
             if module:
                 source = source.replace('import cookie_handoff;', 'import cookie_handoff from "'+module+'";')
@@ -117,7 +131,7 @@ def proxy(profile, respond, transform=None, delivery=None, policies=None, manage
                 def get(path, cookie=None, extra=None):
                     connection = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
                     try:
-                        headers = {'Host': 'example.test', 'X-Forwarded-Proto': 'https'}
+                        headers = {'Host': public_host, 'X-Forwarded-Proto': public_scheme}
                         if cookie is not None:
                             headers['Cookie'] = cookie
                         if extra is not None:
@@ -132,12 +146,13 @@ def proxy(profile, respond, transform=None, delivery=None, policies=None, manage
 
                 get.endpoint = ('127.0.0.1', port)
                 # Raw HTTP regressions must use the same adapter entry headers.
-                get.request_headers = {'Host': 'example.test', 'X-Forwarded-Proto': 'https'}
-                get.origin_port = origin.server_port
-                get.origin_endpoint = ('127.0.0.1', origin.server_port)
+                get.request_headers = {'Host': public_host, 'X-Forwarded-Proto': public_scheme}
+                get.origin_port = backend[1]
+                get.origin_endpoint = backend
                 get.source = source
                 get.instance = root/'instance'
                 def stop_origin():
+                    if origin is None:raise RuntimeError('External backend lifetime belongs to its caller')
                     origin.shutdown();origin.server_close();thread.join(timeout=5)
                 get.stop_origin = stop_origin
                 if management:
@@ -163,9 +178,10 @@ def proxy(profile, respond, transform=None, delivery=None, policies=None, manage
         if daemon is not None:
             daemon.terminate()
             daemon.wait(timeout=10)
-        origin.shutdown()
-        origin.server_close()
-        thread.join(timeout=5)
+        if origin is not None:
+            origin.shutdown()
+            origin.server_close()
+            thread.join(timeout=5)
 
 
 def cookies(fields):
