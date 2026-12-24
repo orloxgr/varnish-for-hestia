@@ -220,6 +220,32 @@ $Restrict vcl_backend_response
 
 Select the request snapshot source filter before the ordinary native ESI parser.
 
+$Function BOOL completed_publication_available(STRING site, STRING host, STRING scope)
+$Restrict vcl_recv vcl_synth
+
+Completed-publication v1 admission on an accepted public-source scope.
+
+$Function INT completed_publication_control(PRIV_TOP, STRING site, STRING native_policy, STRING rules)
+$Restrict vcl_recv
+
+Existing authenticated control gate only. Reserve/cancel return HTTP status;
+commit returns -1 for one canonical native snapshot fill, never an origin fetch.
+
+$Function BOOL completed_publication_active(PRIV_TOP)
+$Restrict vcl_recv vcl_deliver vcl_pass vcl_pipe
+
+Native-owned completed-publication operation, not a browser field.
+
+$Function INT completed_publication_deliver(PRIV_TOP)
+$Restrict vcl_deliver
+
+Validate actual native storage before acknowledging a worker publication.
+
+$Function BOOL completed_publication_synth(PRIV_TOP)
+$Restrict vcl_synth
+
+Return private no-store control JSON without executing ESI or issuer work.
+
 $Function BACKEND delivery_private_backend(PRIV_TASK, PRIV_VCL)
 $Restrict vcl_backend_fetch
 

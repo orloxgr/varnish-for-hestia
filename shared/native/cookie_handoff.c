@@ -11,6 +11,7 @@
 #include "cache/cache_int.h"
 #include "vcc_if.h"
 #include "delivery_mutation_wire.h"
+#include "completed_publication_state.h"
 
 /* No global cookie cache: each entry is owned and freed by one client task.
  * Backend access is synchronized with delivery and abort finalization. */

@@ -1,5 +1,10 @@
 # Authenticated HTTP invalidation. The compiler authenticates the local caller
 # and assigns the immutable site identity before entering this subroutine.
+sub vcl_pipe {
+    # The native predicate fails only an owned publication; ordinary pipes
+    # retain the native/default behavior. Publication may never execute origin.
+    if (cookie_handoff.completed_publication_active()) {}
+}
 sub hvh_http_control {
     if (req.http.X-UltraCache-Soft-Purge || req.http.X-Purge == "soft") {
         if (req.method != "PURGE" ||
@@ -37,6 +42,7 @@ sub hvh_http_control {
         if (req.url != "/__ultracache-vcl-contract-v2") {
             return (synth(400, "Invalid cache control request"));
         }
+        call scp_completed_publication_control;
         call scp_reuse_control;
         # The versioned protocol uses VCL-quoted operands. Extract only the
         # generated host and selector; the expression itself is never executed.

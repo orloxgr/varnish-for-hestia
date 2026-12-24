@@ -60,6 +60,7 @@ struct public_declaration {
     char javascript_policy[65]; /* separate optional initial-execution declaration */
     uint64_t public_fill_revision, identity;
     struct public_fill_receipt *public_fills; /* authority metadata only, no bytes */
+    struct completed_publication_record *completed_publications; /* detached receipts, no HTML or cookies */
     unsigned backend_features;
     unsigned parent_enabled; /* metadata/fragment authority may remain active */
     struct guest_input_publication *guest_inputs[BUCKETS]; /* publication metadata, no visitor state */
@@ -76,6 +77,7 @@ static char public_registry_epoch[65];
 
 static void public_declaration_free(struct public_declaration *p) {
     size_t i;
+    completed_publication_records_free(&p->completed_publications);
     while (p->public_fills) { struct public_fill_receipt *r = p->public_fills; p->public_fills = r->next; public_fill_receipt_free(r); }
     for (i = 0; i < BUCKETS; ++i) while (p->guest_inputs[i]) {
         struct guest_input_publication *next = p->guest_inputs[i]->next;
@@ -295,6 +297,7 @@ VCL_BOOL vmod_selection_register(VRT_CTX, VCL_STRING site, VCL_STRING host,
             next->identity = old->identity;
             next->public_fill_revision = old->public_fill_revision;
             next->public_fills = old->public_fills; old->public_fills = NULL;
+            next->completed_publications = old->completed_publications; old->completed_publications = NULL;
             memcpy(next->guest_inputs,old->guest_inputs,sizeof(old->guest_inputs));
             memset(old->guest_inputs,0,sizeof(old->guest_inputs));
         }

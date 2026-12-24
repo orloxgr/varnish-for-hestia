@@ -450,6 +450,7 @@ sub vcl_backend_error {
     }
 }
 sub vcl_synth {
+    if (cookie_handoff.completed_publication_synth()) { return (deliver); }
     set req.http.X-SCP-Public-Seed-State = cookie_handoff.public_seed_deliver();
     if (req.http.X-SCP-Public-Seed-State == "1") { return (restart); }
     if (req.http.X-SCP-Public-Seed-State == "-2") {

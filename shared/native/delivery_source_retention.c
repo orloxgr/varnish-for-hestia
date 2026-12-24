@@ -22,7 +22,9 @@ static int source_retention_current(const struct continuation *d) {
           !strcmp(d->source_generation,d->public_parent->generation) &&
           !strcmp(d->source_manifest,d->manifest) && s->deadline == d->source_deadline
         : s->source && s->source->source_only && s->source->parent);
-    return s && source_current && p && p->parent_enabled && p->source_retention &&
+    return (!d || !d->completed_publication || (d->completed_publication->phase == 2 &&
+        completed_publication_current_locked(d))) &&
+        s && source_current && p && p->parent_enabled && p->source_retention &&
         public_declaration_for_url(d->site,d->host,d->url) == p &&
         p->identity == s->declaration_identity && p->public_fill_revision == s->revision &&
         !strcmp(public_registry_epoch,s->epoch) && !strcmp(p->wordpress_policy,d->wordpress_policy) &&
@@ -120,7 +122,9 @@ static void source_retention_response(VRT_CTX) {
     if (source_retention_filling(d) || (d && d->source_retention &&
         d->source_retention->warm_parent && d->warm_parent_only && d->snapshot_mode)) {
         remaining = fmax(0,d->source_retention->deadline-VTIM_real());
-        if (!source_retention_current(d) || http_GetStatus(ctx->http_beresp) != 200 ||
+        if (!source_retention_current(d) ||
+            (d->completed_publication && !completed_publication_vary_current_locked(ctx,d)) ||
+            http_GetStatus(ctx->http_beresp) != 200 ||
             http_CountHdr(ctx->http_beresp,H_Set_Cookie) || http_CountHdr(ctx->http_beresp,h_set_cookie2)) {
             VRT_l_beresp_uncacheable(ctx,1); VRT_l_beresp_ttl(ctx,0);
         } else if (VRT_r_beresp_ttl(ctx) > remaining) VRT_l_beresp_ttl(ctx,remaining);

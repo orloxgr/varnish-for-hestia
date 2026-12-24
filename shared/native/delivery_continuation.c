@@ -265,6 +265,12 @@ struct source_retention {
     double deadline;
     unsigned phase, guest_disabled, restart, stored, warm_parent;
 };
+struct completed_publication_operation {
+    char token[65], context[65], id[65];
+    char *reply, *scheme, *accept, *control_site, *control_host, *control_scope;
+    size_t reply_length;
+    unsigned phase, status; /* 0 control, 1 queued, 2 filling, 3 finished */
+};
 static void delivery_reuse_release(VRT_CTX, struct delivery_reuse_plan *);
 struct continuation {
     struct task association; /* only its owner slot is used */
@@ -344,6 +350,7 @@ struct continuation {
     struct public_seed_context *public_seed;
     unsigned public_seed_retried;
     struct source_retention *source_retention;
+    struct completed_publication_operation *completed_publication;
     /* Dormant internal acquisition owner; no negotiated protocol or caller yet. */
     struct delivery_public_inventory *public_inventory;
     struct worker *inventory_worker; /* refreshed by the current TOP owner */
@@ -356,6 +363,10 @@ struct continuation {
     unsigned script_source_complete; /* explicit complete source requires projection */
     struct source_body_admission *source_body;
 };
+static int completed_publication_current_locked(const struct continuation *);
+static int completed_publication_vary_current_locked(VRT_CTX, const struct continuation *);
+static int completed_publication_recv(VRT_CTX, struct continuation *);
+static void completed_publication_free(struct continuation *);
 static int source_retention_capture(VRT_CTX, struct continuation *);
 static int source_retention_current(const struct continuation *);
 static int source_retention_begin(VRT_CTX, struct continuation *);
@@ -502,6 +513,7 @@ static void delivery_fini(VRT_CTX, void *value) {
     close_owner(&d->association);
     delivery_source_analysis_reset(ctx,d);
     source_retention_free(d);
+    completed_publication_free(d);
     public_seed_free(d);
     delivery_reuse_release(ctx,d->reuse_plan);
     delivery_reuse_candidate_free(d->reuse_candidate); free(d->reuse_scope);
@@ -971,6 +983,7 @@ VCL_INT vmod_delivery_recv(VRT_CTX, struct vmod_priv *priv) {
     if (encoding) return encoding;
     if (inventory_probe_ingress(ctx) || inventory_fetch_active(ctx)) return 0;
     if (!d) return 0;
+    if (d->completed_publication && d->completed_publication->phase) return completed_publication_recv(ctx,d);
     if (!ctx->req->esi_level && d->phase == D_SOURCE_BODY_OBJECT) return source_body_recv(ctx,d);
     if (!ctx->req->esi_level && d->phase == D_SOURCE_PROJECTION_OBJECT) return projected_artifact_recv(ctx,d);
     if (!ctx->req->esi_level && d->source_retention && d->source_retention->phase == 3 &&
@@ -1069,6 +1082,7 @@ VCL_INT vmod_delivery_recv(VRT_CTX, struct vmod_priv *priv) {
 
 VCL_BOOL vmod_delivery_guard(VRT_CTX, struct vmod_priv *priv) {
     struct continuation *d = priv->priv;
+    if (d && d->completed_publication && d->completed_publication->phase == 2) return 1;
     if (inventory_probe_ingress(ctx) || inventory_fetch_active(ctx)) return 0;
     /* A retained public closure cannot authorize a newly introduced private
      * child on a later guest HIT. PHP declines such closures before admission;
@@ -2070,6 +2084,7 @@ int vmod_delivery_event(VRT_CTX, struct vmod_priv *priv, enum vcl_event_e event)
 #include "delivery_fragments_reuse.c"
 #include "delivery_public_seed_runtime.c"
 #include "delivery_source_retention.c"
+#include "completed_publication.c"
 #include "delivery_public_inventory_runtime.c"
 #include "delivery_public_probe.c"
 #include "delivery_public_manifest.c"
