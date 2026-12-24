@@ -47,7 +47,7 @@ class InstallerErrors(unittest.TestCase):
         namespace['run'].assert_not_called()
         native.build.assert_called_once_with()
 
-    def test_handoff_installs_missing_zlib_with_matching_headers_without_restarting(self):
+    def test_handoff_installs_missing_build_dependencies_with_matching_headers_without_restarting(self):
         native=Mock(build=Mock())
         process=Mock()
         process.run.side_effect=lambda args, **kwargs: Mock(returncode=0,
@@ -58,7 +58,7 @@ class InstallerErrors(unittest.TestCase):
         with patch.dict(sys.modules,{'native_build':native}):
             installer_function('ensure_cookie_handoff',namespace)()
         self.assertEqual(run.call_args.args,('apt-get','install','-y','--no-remove',
-                         'varnish=9.1.0-2','zlib1g-dev','zlib1g'))
+                         'varnish=9.1.0-2','zlib1g-dev','zlib1g','libssl-dev'))
         self.assertEqual(run.call_args.kwargs['env']['NEEDRESTART_MODE'],'l')
         native.build.assert_called_once_with()
         self.assertFalse(any('systemctl' in call.args for call in run.call_args_list))

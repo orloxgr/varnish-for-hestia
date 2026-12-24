@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.39 - 2026-12-24
+
+- Use the installed OpenSSL EVP implementation for native SHA-256. Preserve the existing algorithm, digest format, HMAC construction, input guards and every validation call. Library failure or an unexpected digest size returns failure without a retry or runtime downgrade; standalone parser builds retain the portable implementation.
+- Include the backend selector, OpenSSL header/library identity and build flags in the existing native build receipt. The ordinary installer supplies missing OpenSSL development files through its existing dependency transaction, preserving the installed Varnish engine.
+- Verify exact SHA/HMAC outputs and failure handling, unchanged native source/COPY work and byte-identical HTML/gzip, real-purge revocation, cross-backend mutation refusal and the three completed-publication controls. One isolated synthetic native owner pair measured 122.605 ms before and 36.390 ms after. These are bounded lab observations, not a production latency guarantee. See [native build validation](docs/native-build.md).
+
 ## 0.24.38 - 2026-12-24
 
 - Compile the native cookie module with `-O2`. Preserve all existing assertions, hash algorithms, ownership, expiry, mutation and purge checks. The installer includes the builder in its signature, so an ordinary upgrade rebuilds the module with the corrected flags.

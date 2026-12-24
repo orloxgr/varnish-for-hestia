@@ -1,7 +1,24 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * SHA-256 snapshots and HMAC-SHA256 private issuer context, never a cookie issuer.
- * Portable to the standalone parser test; no external crypto/JSON ABI.
+ * Production uses the installed OpenSSL EVP SHA-256 implementation. Standalone
+ * parser builds retain the portable implementation without an external ABI.
  */
+#ifdef UC_NATIVE_OPENSSL_SHA256
+#include <openssl/evp.h>
+int delivery_selection_digest(const unsigned char *body, size_t length, char digest[65]) {
+    unsigned char bytes[EVP_MAX_MD_SIZE];
+    unsigned int produced = 0;
+    static const char hex[] = "0123456789abcdef";
+    unsigned i;
+    if (!digest || (!body && length) || length > UINT64_MAX/8) return 0;
+    if (EVP_Digest(body ? body : (const unsigned char *)"",length,bytes,&produced,
+        EVP_sha256(),NULL) != 1 || produced != 32) return 0;
+    for (i = 0; i < 32; ++i) {
+        digest[2*i] = hex[bytes[i]>>4]; digest[2*i+1] = hex[bytes[i]&15];
+    }
+    digest[64] = 0; return 1;
+}
+#else
 static uint32_t selection_rotate(uint32_t x, unsigned n) { return (x>>n)|(x<<(32-n)); }
 static void selection_sha_block(uint32_t state[8], const unsigned char block[64]) {
     static const uint32_t constants[64] = {
@@ -50,9 +67,10 @@ int delivery_selection_digest(const unsigned char *body, size_t length, char dig
     }
     digest[64]=0;return 1;
 }
+#endif
 
 /* RFC 2104 construction; RFC 4231 vectors and independent stdlib comparisons
- * are exercised by the portable parser tests. No external crypto ABI. */
+ * are exercised for both digest backends. The construction is unchanged. */
 int delivery_hmac_sha256(const unsigned char *key, size_t key_length,
     const unsigned char *body, size_t length, char digest[65]) {
     unsigned char block[64] = {0}, outer[96], *inner;

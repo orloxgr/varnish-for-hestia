@@ -148,13 +148,13 @@ def ensure_cookie_handoff():
     dependencies = []
     if development.returncode or development.stdout.strip() != engine+' installed':
         dependencies.append('varnish-dev='+engine)
-    for package in ('zlib1g-dev', 'zlib1g'):
+    for package in ('zlib1g-dev', 'zlib1g', 'libssl-dev'):
         installed = subprocess.run(['dpkg-query','-W','-f=${db:Status-Status}',package],
                                    capture_output=True,text=True)
         if installed.returncode or installed.stdout.strip() != 'installed':
             dependencies.append(package)
     if dependencies:
-        progress.stage('Installing native Varnish headers and zlib build/runtime dependencies')
+        progress.stage('Installing native Varnish headers and compression/crypto build dependencies')
         env=dict(os.environ,DEBIAN_FRONTEND='noninteractive',NEEDRESTART_MODE='l')
         packages=('varnish='+engine,*dependencies)
         preview=run('apt-get','-s','--no-remove','install',*packages,env=env).stdout.decode()

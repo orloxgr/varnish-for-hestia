@@ -104,6 +104,19 @@ def build():
     if not compression['zlibVersion'] or not compression['linkFlags']:
         raise RuntimeError('Install zlib development headers and library before building fragment transport')
     inputs['fragment-compression-dependency'] = json.dumps(compression,sort_keys=True).encode()
+    crypto_include = Path(command('pkg-config','--variable=includedir','libcrypto'))
+    crypto_library = (Path(command('pkg-config','--variable=libdir','libcrypto'))/'libcrypto.so').resolve(strict=True)
+    crypto = {'backend':'openssl-evp-sha256-v1','version':command('pkg-config','--modversion','libcrypto'),
+              'compileDefinition':'UC_NATIVE_OPENSSL_SHA256=1',
+              'compileFlags':shlex.split(command('pkg-config','--cflags','libcrypto')),
+              'linkFlags':shlex.split(command('pkg-config','--libs','libcrypto')),
+              'library':str(crypto_library),
+              'librarySha256':hashlib.sha256(crypto_library.read_bytes()).hexdigest()}
+    if not crypto_include.is_absolute() or not crypto['version'] or not crypto['linkFlags']:
+        raise RuntimeError('Install OpenSSL development headers and library before building native SHA-256')
+    for header in ('openssl/evp.h','openssl/opensslv.h'):
+        inputs['installed:'+header] = (crypto_include/header).read_bytes()
+    inputs['sha256-backend-dependency'] = json.dumps(crypto,sort_keys=True).encode()
     inputs['builder'] = Path(__file__).read_bytes()
     private_reuse = native_reuse_source(include)
     if private_reuse:
@@ -166,10 +179,12 @@ def build():
                 if private_reuse[6]: (folder/'uc_engine_vcc_interface.h').write_bytes(private_reuse[6])
             command('python3',tool,'cookie_handoff.vcc',cwd=folder)
             command('cc','-O2','-Wall','-Wextra','-Werror','-fPIC','-shared','-pthread',
-                    '-I'+str(include),'-I.',*compression['compileFlags'],'cookie_handoff.c','delivery_envelope.c','delivery_public_inventory.c','delivery_public_view.c','delivery_copy_program.c','vcc_if.c',
-                    '-o','libvmod_cookie_handoff.so','-lm',*compression['linkFlags'],cwd=folder)
+                    '-D'+crypto['compileDefinition'],'-I'+str(include),'-I.',*compression['compileFlags'],*crypto['compileFlags'],
+                    'cookie_handoff.c','delivery_envelope.c','delivery_public_inventory.c','delivery_public_view.c','delivery_copy_program.c','vcc_if.c',
+                    '-o','libvmod_cookie_handoff.so','-lm',*compression['linkFlags'],*crypto['linkFlags'],cwd=folder)
             output=folder/'libvmod_cookie_handoff.so'
-            metadata={'signature':signature,'library':hashlib.sha256(output.read_bytes()).hexdigest(),'fragmentBatchCompression':compression}
+            metadata={'signature':signature,'library':hashlib.sha256(output.read_bytes()).hexdigest(),
+                      'fragmentBatchCompression':compression,'sha256Backend':crypto}
             if private_reuse:
                 metadata['privateReuseEngine']=private_reuse[1]
             output.chmod(0o644)
