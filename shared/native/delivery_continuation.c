@@ -272,6 +272,7 @@ struct completed_publication_operation {
     char *reply, *scheme, *accept, *control_site, *control_host, *control_scope;
     size_t reply_length;
     unsigned phase, status; /* 0 control, 1 queued, 2 filling, 3 finished */
+    unsigned stored_now; /* Only this operation's completed store, never a replay. */
 };
 static void delivery_reuse_release(VRT_CTX, struct delivery_reuse_plan *);
 struct continuation {

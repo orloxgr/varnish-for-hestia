@@ -91,6 +91,7 @@ class CompletedPublicationRuntime(unittest.TestCase):
             value=self.payload(reservation,projection)
             status,reply=self.request(get,'commit',headers,json.dumps(value))
             self.assertEqual((status,reply['status']),(200,'stored'))
+            self.assertIs(reply['storedNow'],True)
             self.assertEqual(reply['generation'],value['selectedPublic']['publicParent']['generation'])
             self.assertLessEqual(reply['deadline'],float(headers[PREFIX+'Deadline']))
             self.assertEqual(calls,[])
@@ -98,9 +99,29 @@ class CompletedPublicationRuntime(unittest.TestCase):
             self.assertEqual(status,200); self.assertEqual(body,'<html>completed public source</html>')
             self.assertEqual(dict(fields).get('X-Hestia-Varnish'),'HIT')
             self.assertEqual(calls,[])
-            self.assertEqual(self.request(get,'commit',headers,json.dumps(value))[0],200)
+            duplicate_status,duplicate=self.request(get,'commit',headers,json.dumps(value))
+            self.assertEqual(duplicate_status,200)
+            self.assertIs(duplicate['storedNow'],False)
+            repeated_headers=dict(headers);del repeated_headers[PREFIX+'Reservation']
+            repeated_status,repeated=self.request(get,'reserve',repeated_headers)
+            self.assertEqual((repeated_status,repeated['status']),(200,'stored'))
+            self.assertIs(repeated['storedNow'],False)
             changed=dict(headers); changed['Accept-Language']='fr'
             self.assertEqual(self.request(get,'commit',changed,json.dumps(value))[0],409)
+            self.assertEqual(calls,[])
+
+    def test_only_one_concurrent_commit_acknowledges_new_storage(self):
+        fixture,calls=self.fixture()
+        with fixture as get:
+            self.declare(get); headers,reservation,projection=self.reserve(get)
+            body=json.dumps(self.payload(reservation,projection))
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as workers:
+                replies=list(workers.map(lambda _:self.request(get,'commit',headers,body),range(2)))
+            self.assertEqual(sum(status==200 and reply.get('storedNow') is True for status,reply in replies),1)
+            for status,reply in replies:
+                self.assertIn(status,(200,409))
+                if status==200:self.assertIsInstance(reply['storedNow'],bool)
+                else:self.assertEqual(reply['status'],'rejected')
             self.assertEqual(calls,[])
 
     def test_purge_supersession_cancel_and_real_vary_change_refuse_without_origin(self):

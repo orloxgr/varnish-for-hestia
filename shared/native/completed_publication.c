@@ -172,7 +172,8 @@ static int completed_publication_reply(struct continuation *d, unsigned status, 
             r->token,r->request_id,r->state == CP_STORED ? r->stored_deadline : r->deadline);
         VSB_printf(json,",\"epoch\":\"%s\",\"nativePolicy\":\"%s\",\"wordpressPolicy\":\"%s\"",
             r->epoch,r->native_policy,r->wordpress_policy);
-        if (r->state == CP_STORED) VSB_printf(json,",\"generation\":\"%s\"",r->generation);
+        if (r->state == CP_STORED) VSB_printf(json,",\"generation\":\"%s\",\"storedNow\":%s",
+            r->generation,op->stored_now ? "true" : "false");
     }
     VSB_cat(json,"}");
     if (VSB_finish(json)) { VSB_destroy(&json); return 503; }
@@ -480,6 +481,7 @@ VCL_INT vmod_completed_publication_deliver(VRT_CTX, struct vmod_priv *priv) {
             r->state = CP_STORED;
             r->stored_deadline = fmin(d->source_retention->deadline,ctx->now+VRT_r_obj_ttl(ctx));
             memcpy(r->generation,d->source_retention->source->parent->generation,65);
+            d->completed_publication->stored_now = 1;
             status = completed_publication_reply(d,200,"stored",NULL,r);
         }
         pthread_mutex_unlock(&lock);
