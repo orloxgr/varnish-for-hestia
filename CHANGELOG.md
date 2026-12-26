@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.40 - 2026-12-26
+
+- Identify the operation which actually stored a completed collector parent with optional Boolean `storedNow`. Repeated Reserve/Commit receipts return false, allowing a compatible producer to dispatch one ordinary population without duplicate work. Existing source expiry, Vary, generation, declaration, revision and purge checks remain unchanged; this is not a guest/private reuse grant or a new queue.
+- Qualify actual native storage and concurrent/idempotent receipts, followed by paired WordPress/WooCommerce delivery: one nonblocking population, two independent anonymous HITs without PHP, a temporary single-worker PHP-FPM application, real guest nonce submissions and two real logged-in owners with cross-owner nonce rejection. See [new-store receipt](docs/completed-publication-new-store.md) for scope and retained fixture observations.
+
 ## 0.24.39 - 2026-12-24
 
 - Route the existing shaped original HTML revalidation request to WordPress before native visitor/public selection. Origin authentication and STORE policy remain unchanged; PASS cannot replace a shared guest object. Pair with the UltraCache collected-HIT dispatcher correction and qualify automatic stale refresh, subsequent HITs, unaccepted controls and unchanged Basic/browser policy. See [HTML revalidation](docs/html-revalidation.md).

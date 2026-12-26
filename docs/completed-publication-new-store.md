@@ -24,6 +24,16 @@ The paired WordPress candidate additionally qualifies one nonblocking collector
 dispatch and two subsequent independent anonymous native HITs without PHP in an
 isolated WooCommerce application. It retains custom-port policy, captured public
 inputs, source invalidation, old endpoints and manual Warm ownership. These are
-functional lab results, not a released feature, live performance guarantee or
-universal private-provider/nonce acceptance. Single-worker and personal-state
-application acceptance remain before release/deployment.
+functional lab results, not a live performance guarantee or universal private
+provider claim. Subsequent application acceptance uses one actual temporary
+PHP-FPM worker, two independent logged-in WordPress users and seven real nonce
+submissions: valid guest/owner nonces succeed, cross-owner and fabricated values
+fail. Original data/configuration and the system Varnish process are preserved.
+An uncorrelated temporary FastCGI bridge connection-refusal is retained separately;
+its precise request/stage is unproved and no checked application action failed
+or was retried. The existing ordinary Apache/FPM qualification remains successful.
+
+The native source/build inputs are unchanged by the final0.24.40 metadata and
+documentation updates. Publication and live installation require their own
+artifact and runtime receipts; this qualification does not assert Desktop100 or
+minimum first-source overhead.
