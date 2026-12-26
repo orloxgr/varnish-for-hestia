@@ -2,6 +2,8 @@
 
 ## 0.24.39 - 2026-12-24
 
+- Route the existing shaped original HTML revalidation request to WordPress before native visitor/public selection. Origin authentication and STORE policy remain unchanged; PASS cannot replace a shared guest object. Pair with the UltraCache collected-HIT dispatcher correction and qualify automatic stale refresh, subsequent HITs, unaccepted controls and unchanged Basic/browser policy. See [HTML revalidation](docs/html-revalidation.md).
+
 - Use the installed OpenSSL EVP implementation for native SHA-256. Preserve the existing algorithm, digest format, HMAC construction, input guards and every validation call. Library failure or an unexpected digest size returns failure without a retry or runtime downgrade; standalone parser builds retain the portable implementation.
 - Include the backend selector, OpenSSL header/library identity and build flags in the existing native build receipt. The ordinary installer supplies missing OpenSSL development files through its existing dependency transaction, preserving the installed Varnish engine.
 - Verify exact SHA/HMAC outputs and failure handling, unchanged native source/COPY work and byte-identical HTML/gzip, real-purge revocation, cross-backend mutation refusal and the three completed-publication controls. One isolated synthetic native owner pair measured 122.605 ms before and 36.390 ms after. These are bounded lab observations, not a production latency guarantee. See [native build validation](docs/native-build.md).

@@ -223,8 +223,19 @@ sub scp_recv {
         set req.http.X-SCP-Reason = "ultracache-private-session-source";
         return (pass);
     }
+    # A normal application rebuild must reach WordPress rather than select
+    # the visitor's old public parent. This shape grants routing only: the
+    # origin still authenticates the runtime credential before any STORE.
+    # PASS never fills/replaces a shared guest publication.
+    if (req.http.X-SCP-Profile == "ultracache" && req.esi_level == 0 && req.method == "GET" &&
+        req.http.X-UltraCache-Internal-Request == "1" && req.http.X-UltraCache-Warm == "1" &&
+        req.http.X-UltraCache-Force-Refresh == "1" && req.http.X-UltraCache-Revalidate == "1" &&
+        req.http.X-UltraCache-Runtime-Token ~ "^v2:[1-9][0-9]*:[0-9a-f]{64}$") {
+        set req.http.X-SCP-Reason = "ultracache-html-revalidation";
+        return (pass);
+    }
     # Browser revalidation does not decide the server-side cache action.
-    # The signed/shaped raw session-source operation above remains separate.
+    # Explicit application refresh/source transports above remain separate.
     std.collect(req.http.Cache-Control);
     if (!cookie_handoff.request_query() && req.url ~ "[?]") { set req.http.X-SCP-Query = regsub(req.url, "^[^?]*[?]", ""); }
     if (req.http.X-SCP-Profile == "ultracache") { call scp_guest_issuer_recv; }
