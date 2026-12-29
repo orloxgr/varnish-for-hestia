@@ -73,6 +73,7 @@ class PresetUpgrade(unittest.TestCase):
             active.write_text(source)
             with patch.object(service, 'ACTIVE', active), \
                  patch.object(service, 'vcls', return_value=[{'name': generation, 'status': 'active'}]), \
+                 patch.object(service,'wait_healthy'), \
                  patch.object(service.routing, 'apply', return_value=({}, None)), \
                  patch.object(service.routing, 'apache_config', return_value=''), \
                  patch.object(service, 'purge') as purge, patch.object(service, 'prune'):

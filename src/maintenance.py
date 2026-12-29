@@ -260,10 +260,12 @@ def check_integration():
 
 
 def service_dropin(config):
-    return (MARKER + '\n[Service]\nType=exec\nPIDFile=\nExecStart=\n'
-          'ExecStartPre=/usr/bin/python3 -I '+str(INSTALL/'tools/prepare-cookie-module.py')+'\n'
+    return (MARKER + '\n[Unit]\nStartLimitIntervalSec=900\nStartLimitBurst=3\n'
+          '[Service]\nType=exec\nPIDFile=\nRestart=on-failure\nRestartSec=5\nTimeoutStartSec=0\nExecStart=\n'
+          'ExecCondition=/usr/bin/python3 -I '+str(INSTALL/'tools/prepare-cookie-module.py')+'\n'
           'ExecStart=/usr/sbin/varnishd -F -a 127.0.0.1:' + str(config['listen_port']) + ' -T 127.0.0.1:' + str(config['admin_port']) + ' -f ' + str(service.ACTIVE) +
           ' -S ' + str(service.CONFIG / 'admin.secret') + ' -p feature=+http2,+esi_ignore_other_elements -s malloc,' + str(config['memory_mb']) + 'm\n'
+          'ExecStartPost=/usr/bin/python3 -I '+str(INSTALL/'tools/check-service-ready.py')+'\n'
           'ExecReload=\nExecReload=/usr/sbin/varnishreload -p hvh_reload -m 2 ' + str(service.ACTIVE) + '\n')
 
 

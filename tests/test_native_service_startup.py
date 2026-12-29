@@ -1,0 +1,127 @@
+"""Opt-in cold compiler/systemd/HTTP qualification, with an isolated native unit.
+
+No installed source, DSO, production unit, route or application is replaced.
+Run only in a coordinated Linux SDK stage with HVH_TEST_SYSTEMD_STARTUP=1.
+"""
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path[:0]=[str(ROOT/'src'),str(ROOT/'shared')]
+
+
+def command(*args):
+    return subprocess.run(args,capture_output=True,text=True)
+
+
+def free_port():
+    with socket.socket() as connection:
+        connection.bind(('127.0.0.1',0));return connection.getsockname()[1]
+
+
+@unittest.skipUnless(sys.platform.startswith('linux') and os.environ.get('HVH_TEST_SYSTEMD_STARTUP')=='1'
+    and getattr(os,'geteuid',lambda:-1)()==0 and Path('/run/systemd/system').is_dir()
+    and shutil.which('varnishd') and Path('/usr/include/varnish/vmod_abi.h').is_file(),
+    'Coordinated root Linux/systemd/Varnish SDK stage required; skip is not acceptance')
+class NativeStartup(unittest.TestCase):
+    def test_failed_cold_compile_skips_restart_good_child_serves_http_and_bad_vcl_stops_after_three_starts(self):
+        import maintenance
+        import native_build
+        import service
+        from unittest.mock import patch
+        unit='hvh-owned-startup-'+secrets.token_hex(8)+'.service'
+        unit_path=Path('/run/systemd/system')/unit
+        target=Path(native_build.command('pkg-config','--variable=vmoddir','varnishapi'))
+        def installed():
+            return {name:(target/name).read_bytes() if (target/name).exists() else None
+                for name in ('libvmod_cookie_handoff.so','cookie_handoff.build.json')}
+        before=installed()
+        with tempfile.TemporaryDirectory(prefix='hvh-owned-startup-') as folder:
+            root=Path(folder);root.chmod(0o755)
+            shutil.copytree(ROOT/'shared/native',root/'native')
+            shutil.copyfile(ROOT/'shared/native_build.py',root/'native_build.py')
+            output=root/'vmods';output.mkdir(mode=0o755)
+            cfg=dict(listen_port=free_port(),admin_port=free_port(),memory_mb=64)
+            while cfg['listen_port']==cfg['admin_port']:cfg['admin_port']=free_port()
+            (root/'settings.json').write_text(json.dumps(cfg))
+            (root/'admin.secret').write_text(secrets.token_hex(32)+'\n')
+            source=root/'native/cookie_handoff.c';original=source.read_bytes()
+            source.write_bytes(original+b'\n#error Intentional owned cold compiler failure\n')
+            prepare=root/'prepare.py'
+            prepare.write_text('from pathlib import Path\nimport sys\n'
+                'sys.path.insert(0,'+repr(str(root))+')\nfrom native_build import build\n'
+                'with Path('+repr(str(root/'attempts'))+').open("a") as f:f.write("attempt\\n")\n'
+                'build(target=Path('+repr(str(output))+'),force=True)\n')
+            check=root/'check.py'
+            check.write_text('import sys,json,subprocess\nfrom pathlib import Path\n'
+                'sys.path[:0]='+repr([str(ROOT/'src'),str(ROOT/'shared')])+'\nimport service\n'
+                'service.CONFIG=Path('+repr(str(root))+')\n'
+                'def state():\n r=subprocess.run(["systemctl","show",'+repr(unit)+',"--property=LoadState,ActiveState,SubState,MainPID"],capture_output=True,text=True,check=True)\n'
+                ' return dict(line.split("=",1) for line in r.stdout.splitlines() if "=" in line)\n'
+                'service.native_state=state\nservice.wait_healthy(json.loads((service.CONFIG/"settings.json").read_text()))\n'
+                '(service.CONFIG/"ready").write_text("child-and-http-ready")\n')
+            (root/'active.vcl').write_text('vcl 4.1; import cookie_handoff from "'+str(output/'libvmod_cookie_handoff.so')+'";\n'
+                'backend default { .host="127.0.0.1"; .port="1"; }\n'
+                'sub vcl_recv { return(synth(421,"Unknown cache host")); }\n')
+            with patch.object(maintenance,'INSTALL',ROOT),patch.object(service,'CONFIG',root),patch.object(service,'ACTIVE',root/'active.vcl'):
+                text=maintenance.service_dropin(cfg)
+            text=text.replace(str(ROOT/'tools/prepare-cookie-module.py'),str(prepare))
+            text=text.replace(str(ROOT/'tools/check-service-ready.py'),str(check))
+            # Only the disposable unit's instance, logs and faster retry pacing
+            # differ from the managed service; gate/order/retry budget are real.
+            text=text.replace('RestartSec=5','RestartSec=0.1').replace(' -F -a ',' -F -n '+str(root/'instance')+' -a ')
+            text+='StandardOutput=append:'+str(root/'native.log')+'\nStandardError=append:'+str(root/'native.log')+'\n'
+            def state():
+                result=command('systemctl','show',unit,'--property=ActiveState,SubState,Result,NRestarts')
+                self.assertEqual(result.returncode,0,result.stderr)
+                return dict(line.split('=',1) for line in result.stdout.splitlines() if '=' in line)
+            try:
+                unit_path.write_text(text)
+                self.assertEqual(command('systemctl','daemon-reload').returncode,0)
+                result=command('systemctl','start',unit)
+                self.assertEqual(result.returncode,0,result.stderr)
+                value=state()
+                self.assertEqual(value['ActiveState'],'inactive')
+                self.assertEqual(value['Result'],'exec-condition')
+                self.assertEqual(value['NRestarts'],'0')
+                self.assertEqual((root/'attempts').read_text().splitlines(),['attempt'])
+                self.assertFalse((root/'ready').exists())
+                self.assertFalse((output/'libvmod_cookie_handoff.so').exists())
+                source.write_bytes(original)
+                command('systemctl','reset-failed',unit)
+                result=command('systemctl','start',unit)
+                self.assertEqual(result.returncode,0,result.stderr+'; inspect private native log')
+                self.assertEqual(state()['ActiveState'],'active')
+                self.assertEqual((root/'ready').read_text(),'child-and-http-ready')
+                self.assertEqual(command('systemctl','stop',unit).returncode,0)
+                (root/'active.vcl').write_text('invalid owned VCL')
+                (root/'ready').unlink();(root/'attempts').write_text('')
+                command('systemctl','reset-failed',unit)
+                command('systemctl','start',unit)
+                deadline=time.monotonic()+120 # Test harness only, never production compile deadline.
+                while True:
+                    value=state()
+                    if value.get('Result')=='start-limit-hit':break
+                    if time.monotonic()>deadline:self.fail('Owned unit did not reach its native retry limit')
+                    time.sleep(.1)
+                self.assertEqual(value['ActiveState'],'failed')
+                self.assertEqual(len((root/'attempts').read_text().splitlines()),3)
+                self.assertFalse((root/'ready').exists())
+                self.assertEqual(installed(),before)
+            finally:
+                command('systemctl','stop',unit)
+                unit_path.unlink(missing_ok=True)
+                command('systemctl','daemon-reload');command('systemctl','reset-failed',unit)
+        self.assertEqual(installed(),before)
+
+
+if __name__=='__main__':unittest.main()

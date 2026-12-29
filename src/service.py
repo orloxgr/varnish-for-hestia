@@ -75,9 +75,9 @@ def settings():
     return result
 
 
-def admin(config, *args, required=True):
+def admin(config, *args, required=True, timeout=None):
     from cli import command
-    result = command(config['admin_port'], CONFIG / 'admin.secret', args)
+    result = command(config['admin_port'], CONFIG / 'admin.secret', args, timeout=timeout)
     if result.returncode and required:
         # Compiler messages can quote source containing other tenants' tokens.
         # They must never be echoed to a panel owner or a shared log.
@@ -90,30 +90,58 @@ def vcls(config):
     return [row for row in rows if isinstance(row, dict) and 'name' in row]
 
 
+def probe_http(config):
+    """Exercise the compiled unknown-host route, without a tenant/backend hit."""
+    connection = http.client.HTTPConnection('127.0.0.1', config['listen_port'], timeout=5)
+    try:
+        connection.request('GET', '/', headers={'Host': 'readiness-'+secrets.token_hex(16)+'.invalid',
+                                               'Connection': 'close'})
+        response = connection.getresponse()
+        if response.status != 421 or response.reason != 'Unknown cache host':
+            raise RuntimeError('The native HTTP listener did not execute the managed VCL')
+    except (OSError, http.client.HTTPException):
+        raise RuntimeError('The native HTTP listener is not ready') from None
+    finally:
+        connection.close()
+
+
 def wait_healthy(config, timeout=None):
     from cli import AuthenticationError
+    identity = None
     while True:
         unit = native_state()
         if unit.get('LoadState') == 'not-found' or unit.get('ActiveState') in ('failed', 'inactive', 'deactivating'):
             raise RuntimeError('The native Varnish service stopped before readiness')
         pid = unit.get('MainPID', '0')
         has_manager = pid.isdecimal() and int(pid) > 0
+        manager = _process(int(pid)) if has_manager else None
         if ((unit.get('ActiveState') == 'active' and (not has_manager or unit.get('SubState') == 'exited')) or
-                (has_manager and _process(int(pid)) is None)):
+                (has_manager and manager is None)):
             raise RuntimeError('The native Varnish manager exited before readiness')
+        if manager is not None:
+            current = (int(pid), manager['start'])
+            if identity is not None and current != identity:
+                raise RuntimeError('The native Varnish manager restarted before readiness')
+            identity = current
         if unit.get('ActiveState') == 'activating' and not has_manager:
             time.sleep(.2)
             continue
         try:
-            body = admin(config, 'status').stdout
+            body = admin(config, 'status', timeout=5).stdout
         except AuthenticationError:
             raise RuntimeError('The native Varnish administrator credential is not active') from None
         except (ConnectionRefusedError, ConnectionResetError):
             time.sleep(.2)
             continue
         if body.strip() == b'Child in state running':
+            probe_http(config)
+            final = native_state()
+            manager = _process(int(pid))
+            if (final.get('MainPID') != pid or manager is None or manager['start'] != identity[1]
+                    or final.get('ActiveState') not in ('active', 'activating')):
+                raise RuntimeError('The native Varnish manager changed during HTTP readiness')
             return
-        if body.strip() not in (b'Child in state starting', b'Child in state died, (restarting)'):
+        if body.strip() not in (b'Child in state starting',):
             if body.strip() != b'Child in state stopped' or unit.get('ActiveState') != 'activating':
                 raise RuntimeError('The native Varnish child is not starting or running')
         time.sleep(.2)
@@ -411,6 +439,8 @@ def apply(state, previous, inventory, config, changes=None, cookie_ops=None, jou
         if needs_activation:
             progress.stage('Activating the compiled VCL')
             admin(config, 'vcl.use', name)
+        progress.stage('Checking native child and HTTP readiness before proxy route changes')
+        wait_healthy(config)
         if native_only:
             route_result = {'route_updates': 0, 'apache_updated': False}
         else:

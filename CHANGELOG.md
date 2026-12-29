@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Declare the installed SDK's `VTIM_real` interface explicitly and fingerprint `vtim.h`. Add isolated forced cold-build qualification without replacing installed native output.
+- Separate permanent build failures from daemon retries using `ExecCondition`; require actual child and managed HTTP readiness before start completion or proxy route changes. Bound daemon failure restarts and retain the prior VCL/routes on readiness failure. See [startup behavior and qualification](docs/service-startup.md). Native/systemd and full Hestia installation qualification remain required before release.
+
 ## 0.24.40 - 2026-12-26
 
 - Identify the operation which actually stored a completed collector parent with optional Boolean `storedNow`. Repeated Reserve/Commit receipts return false, allowing a compatible producer to dispatch one ordinary population without duplicate work. Existing source expiry, Vary, generation, declaration, revision and purge checks remain unchanged; this is not a guest/private reuse grant or a new queue.

@@ -8,6 +8,7 @@ import unittest
 import concurrent.futures
 import re
 import threading
+import subprocess
 from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -33,6 +34,26 @@ class HandoffIdentity(unittest.TestCase):
 @unittest.skipUnless(shutil.which('varnishd') and Path('/usr/include/varnish/vmod_abi.h').exists(),
                      'Native Varnish development package required')
 class NativeHandoffBuild(unittest.TestCase):
+    def test_isolated_cold_build_compiles_shipped_source_and_actual_vcl_without_installed_output_changes(self):
+        import native_build
+        def installed():
+            target=Path(native_build.command('pkg-config','--variable=vmoddir','varnishapi'))
+            return {name:(target/name).read_bytes() if (target/name).exists() else None
+                    for name in ('libvmod_cookie_handoff.so','cookie_handoff.build.json')}
+        before=installed()
+        with tempfile.TemporaryDirectory(prefix='hvh-cold-build-') as folder:
+            root=Path(folder);root.chmod(0o755)
+            output=root/'vmods';output.mkdir(mode=0o755)
+            library=native_build.build(target=output,force=True)
+            source=root/'probe.vcl'
+            source.write_text('vcl 4.1; import cookie_handoff from "'+str(library)+'";\n'
+                'backend default { .host="127.0.0.1"; .port="1"; }\n'
+                'sub vcl_recv { set req.http.X-Owned-Build = cookie_handoff.pending(); }\n')
+            result=subprocess.run(['varnishd','-C','-j','none','-n',str(root/'instance'),'-f',str(source)],capture_output=True)
+            self.assertEqual(result.returncode,0,result.stderr.decode(errors='replace'))
+            self.assertTrue(library.is_file())
+        self.assertEqual(installed(),before)
+
     def test_c_only_update_loads_new_code_while_old_client_task_is_held(self):
         from test_cookie_delivery import proxy,cookies
         from test_profile_compatibility import program

@@ -56,6 +56,8 @@ class CookieRuntime(unittest.TestCase):
                 try:process.wait(timeout=10)
                 except subprocess.TimeoutExpired:process.kill();process.wait()
         self.addCleanup(stop)
+        self.enterContext(patch.object(service,'native_state',side_effect=lambda: dict(
+            LoadState='loaded',ActiveState='active',SubState='running',MainPID=str(process.pid))))
         # Native compilation precedes CLI readiness. A large valid policy is
         # already slower than the old 100 * 50ms fixture window on this VM.
         deadline=time.monotonic()+60

@@ -191,6 +191,8 @@ class NestedComposition(unittest.TestCase):
                 '-p', 'feature=+http2,+esi_ignore_other_elements'+(',+esi_include_onerror' if feature_on else '')],
                 stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
             log.close()
+            self.enterContext(patch.object(service,'native_state',side_effect=lambda: dict(
+                LoadState='loaded',ActiveState='active',SubState='running',MainPID=str(process.pid))))
             while True:
                 if process.poll() is not None: self.fail('Owned native startup failed; inspect private log')
                 try:

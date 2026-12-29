@@ -21,8 +21,8 @@ def response(stream):
     return status, body
 
 
-def command(port, secret_path, args):
-    with socket.create_connection(('127.0.0.1', port)) as connection:
+def command(port, secret_path, args, *, timeout=None):
+    with socket.create_connection(('127.0.0.1', port), timeout=timeout) as connection:
         with connection.makefile('rb') as stream:
             status, body = response(stream)
             if status != 107:

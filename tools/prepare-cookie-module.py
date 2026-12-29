@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Rebuild before native startup when a package upgrade changes its ABI."""
+"""ExecCondition: a failed preparation skips startup without a restart loop."""
 from pathlib import Path
 import sys
 ROOT = Path(__file__).resolve().parents[1]

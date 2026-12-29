@@ -54,6 +54,7 @@ class CookieRules(unittest.TestCase):
             active=root/'active.vcl';active.write_text('previous .10 VCL\n')
             with (patch.object(service,'CONFIG',root),patch.object(service,'ACTIVE',active),
                   patch.object(service,'vcls',return_value=[dict(name='previous',status='active')]),
+                  patch.object(service,'wait_healthy'),
                   patch.object(service.grp,'getgrnam',return_value=SimpleNamespace(gr_gid=os.getgid())),
                   patch.object(service,'admin') as admin,patch.object(service,'prune'),
                   patch.object(service.routing,'apply',return_value=({},None)),
@@ -68,6 +69,7 @@ class CookieRules(unittest.TestCase):
             program=active.read_text();name='hvh_gen_'+hashlib.sha256(program.encode()).hexdigest()[:32]
             with (patch.object(service,'ACTIVE',active),
                   patch.object(service,'vcls',return_value=[dict(name=name,status='active')]),
+                  patch.object(service,'wait_healthy'),
                   patch.object(service,'admin') as admin,patch.object(service,'prune'),
                   patch.object(service.routing,'apply',return_value=({},None)),
                   patch.object(service.routing,'apache_config',return_value=''),patch.object(service,'purge') as purge):
@@ -137,6 +139,7 @@ class CookieRules(unittest.TestCase):
             path = Path(folder)/'active.vcl'; path.write_text(program)
             with patch.object(service,'ACTIVE',path), \
                  patch.object(service,'vcls',return_value=[{'name':name,'status':'active'}]), \
+                 patch.object(service,'wait_healthy'), \
                  patch.object(service.routing,'apply',return_value=({},None)), \
                  patch.object(service.routing,'apache_config',return_value=''), \
                  patch.object(service,'purge') as purge, patch.object(service,'prune'):

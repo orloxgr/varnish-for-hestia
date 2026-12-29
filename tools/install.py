@@ -271,6 +271,24 @@ def initialize(args, inventory, port):
     return record
 
 
+def restore_upgrade_integration(saved):
+    """Restore startup hooks before reverting code that supplies their helpers."""
+    unit_changed = False
+    for path, before in saved.items():
+        if path.is_symlink():
+            raise ValueError('Refusing a linked upgrade integration path')
+        current = path.read_bytes() if path.exists() else None
+        if current == before:
+            continue
+        if before is None:
+            path.unlink(missing_ok=True)
+        else:
+            write(path, before, 0o644)
+        unit_changed |= path == DROPIN
+    if unit_changed:
+        run('systemctl', 'daemon-reload')
+
+
 def install(args):
     progress.stage('Checking platform and native Hestia topology')
     port = platform()
@@ -293,19 +311,24 @@ def install(args):
         if args.memory_mb is not None and args.memory_mb != existing['memory_mb']:
             raise ValueError('Existing memory budget is retained; change Varnish cache size in Hestia Plugins > Varnish > All accounts')
         before = (service.CONFIG / 'settings.json').read_bytes()
+        integration_before = {path:path.read_bytes() if path.exists() else None for path in (DROPIN, CRON)}
         try:
             progress.stage('Publishing addon code and Hestia panel integration')
             run('python3', str(SOURCE / 'tools/install-integration.py'))
             progress.stage('Installing managed proxy template definitions')
             existing['template_name'] = routing.install_templates(SOURCE, existing)
             write_json(service.CONFIG / 'settings.json', existing)
-            _, _, result = service.reconcile(hestia,cms_scope='all')
             progress.stage('Enabling native ESI attribute processing without restarting Varnish')
             maintenance.configure_esi(existing)
             progress.stage('Scheduling reconciliation with the bundled reviewed cookie rules')
             maintenance.install_cron()
+            # Startup hooks must be valid before committing a new active VCL.
+            # Reconcile owns VCL/route rollback; no fallible integration update
+            # follows its successful commit.
+            _, _, result = service.reconcile(hestia,cms_scope='all')
         except Exception:
             write(service.CONFIG / 'settings.json', before)
+            restore_upgrade_integration(integration_before)
             deployment.rollback()
             raise
         deployment.commit()
