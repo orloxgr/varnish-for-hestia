@@ -30,6 +30,24 @@ files. This is not a second service or recovery journal.
 This does not make an old DSO compatible with a changed engine ABI: an SDK/build
 failure after an engine update requires repair, not forced loading of old code.
 
+Initial installation publishes the complete addon generation before releasing
+its initial-start guard. Both native startup helpers therefore exist before
+systemd can invoke them. A failed initial readiness check leaves native website
+routes intact, stops the incomplete service and retains the installation journal
+for the same installer command to resume.
+
+The upstream package can enable `ProtectSystem=full`. Only `ExecCondition` uses
+systemd's `+` command prefix, because root preparation must publish the SDK module
+and regenerate the owned boot VCL. The daemon and HTTP readiness check retain
+the package's sandbox; the drop-in does not disable `ProtectSystem` or make
+system directories writable to those processes. See
+[systemd's per-command privilege prefixes](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html#Command%20lines).
+
+When an installed SDK lacks a matching verified private-engine layout, the
+builder compiles the generic interfaces. Conditional artifact helpers are
+declared and defined only where their callers exist. The fallback keeps
+`-Wall -Wextra -Werror`; an unknown private layout is never guessed or enabled.
+
 ## Readiness and retries
 
 `ExecStartPost` runs `tools/check-service-ready.py`. It requires an authenticated
@@ -96,11 +114,29 @@ against an isolated Hestia installation before a production rollout. Portable
 ordering tests alone do not prove native Hestia route regeneration or a full
 reboot/update transaction.
 
-The 2026-12-29 coordinated SDK stage observed an actual skipped preparation with
-one attempt, inactive unit, zero manager PID and zero restarts. It was missing
-the Hestia builder's OpenSSL development dependency (`pkg-config libcrypto`),
-so it did **not** qualify the intentional C compiler error, complete Hestia build,
-positive HTTP startup or three-attempt VCL control. Package installation was
-outside that stage's scope. A passing Webuzo build is not a substitute for this
-Hestia result. Re-run the frozen Hestia source in a coordinated SDK stage with
-the same dependencies its normal installer supplies before release.
+The native startup test also enables `ProtectSystem=full`: root preparation
+writes its uniquely owned test directory under `/etc`, while the subsequent
+readiness process must be unable to write there. This checks preparation
+privileges without removing the daemon's filesystem sandbox.
+
+## Release qualification
+
+Version 0.24.41 was exercised on Ubuntu 26.04, Hestia 1.10.11 and native
+Varnish/SDK packages 9.1.0 and 9.1.1. Actual cold C builds and VCL imports passed
+with the installed engine interface and with the generic fallback forced.
+The systemd compiler-refusal, positive child/HTTP, three-attempt invalid-VCL and
+retained filesystem-sandbox controls passed on both engines.
+
+The Hestia installation checks exercised an upgrade from 0.14.1, a deliberate
+upgrade readiness refusal with byte-identical restoration of the previous code,
+settings, credentials, active VCL, routes and hooks, and successful upgrade.
+Clean package installation exercised a deliberate initial readiness refusal,
+unchanged website routes, a stopped incomplete service and successful resume
+using the same installer. Real reboots verified the installed startup hooks.
+Nginx and Apache configuration checks passed. The focused Linux regression
+covered 44 methods with no accepted skips; two stale lifecycle fixtures were
+corrected and all six lifecycle methods rerun successfully.
+
+These are startup/install/recovery checks, not a new cache-policy or traffic
+capacity claim. Per-site origin admission and hung compiler work remain the
+separate boundaries described above.

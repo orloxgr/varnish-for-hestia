@@ -120,7 +120,9 @@ class Startup(unittest.TestCase):
         unit = owner['service_dropin'](dict(listen_port=6081,admin_port=6082,memory_mb=256))
         self.assertIn('[Unit]\nStartLimitIntervalSec=900\nStartLimitBurst=3',unit)
         self.assertIn('Restart=on-failure\nRestartSec=5\nTimeoutStartSec=0',unit)
-        self.assertIn('ExecCondition=/usr/bin/python3 -I /opt/varnish-for-hestia/tools/prepare-cookie-module.py',unit)
+        self.assertIn('ExecCondition=+/usr/bin/python3 -I /opt/varnish-for-hestia/tools/prepare-cookie-module.py',unit)
+        self.assertNotIn('ProtectSystem=',unit)
+        self.assertNotIn('ExecStart=+',unit)
         self.assertNotIn('ExecStartPre=',unit)
         self.assertIn('ExecStartPost=/usr/bin/python3 -I /opt/varnish-for-hestia/tools/check-service-ready.py',unit)
 
@@ -179,6 +181,49 @@ class Startup(unittest.TestCase):
             self.assertEqual((root/'settings.json').read_bytes(),original)
             owner['deployment'].commit.assert_not_called()
             self.assertIn(('systemctl','daemon-reload'),[call.args for call in owner['run'].call_args_list])
+
+    def test_initial_start_has_its_installed_helpers_before_releasing_guard(self):
+        import os
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);config=root/'config';store=root/'store'
+            config.mkdir();store.mkdir()
+            source=root/'source';installed=root/'installed';pending=root/'install.json'
+            events=[]
+            state=dict(owners={});settings=dict(installed=False,memory_mb=256)
+            record=dict(mode='fresh',desired=state,settings=settings,admin_secret=base64.b64encode(b'fixture').decode())
+            def initialize(*args):
+                pending.write_text('{}')
+                return record
+            def run(*args):
+                if args==('python3',str(source/'tools/install-integration.py')):
+                    installed.mkdir();(installed/'prepare.py').write_text('# installed helper')
+                    events.append('published')
+                if args==('systemctl','restart','varnish'):
+                    self.assertTrue((installed/'prepare.py').is_file())
+                    events.append('restart')
+            def release():
+                self.assertTrue((installed/'prepare.py').is_file())
+                events.append('guard-released')
+            owner=dict(Path=Path,json=json,base64=base64,platform=Mock(return_value=8080),
+                progress=Mock(),PENDING=pending,RECEIPT=root/'receipt',DROPIN=root/'unit',
+                CRON=root/'cron',SOURCE=source,initialize=initialize,collect=Mock(return_value={}),
+                desired_state=Mock(return_value=state),hestia=Mock(),render=Mock(return_value='policy'),
+                routing=Mock(APACHE=root/'apache'),maintenance=Mock(),prepare_guard=Mock(),release_guard=release,
+                install_package=Mock(),native_version=Mock(),ensure_cookie_modules=Mock(),ensure_cookie_handoff=Mock(),
+                grp=Mock(),run=run,save_pending=Mock(),deployment=Mock(),subprocess=Mock(),
+                service=SimpleNamespace(CONFIG=config,STORE=store,ACTIVE=config/'active.vcl',
+                    verify_native_unit=Mock(),wait_healthy=Mock(),reconcile=Mock(return_value=(state,None,{}))),
+                os=SimpleNamespace(chown=Mock(),replace=os.replace,open=Mock(return_value=1),close=Mock(),fsync=Mock(),
+                    O_RDONLY=os.O_RDONLY,O_DIRECTORY=getattr(os,'O_DIRECTORY',0)),
+                write=lambda path,data,*args:path.write_bytes(data.encode() if isinstance(data,str) else data),
+                write_json=lambda path,value:path.write_text(json.dumps(value)))
+            owner['grp'].getgrnam.return_value.gr_gid=0
+            owner['routing'].install_templates.return_value='managed'
+            functions('tools/install.py',('install',),owner)
+            result=owner['install'](SimpleNamespace(memory_mb=None))
+            self.assertTrue(result['ok'])
+            self.assertEqual(events,['published','guard-released','restart'])
+            owner['deployment'].commit.assert_called_once()
 
     def test_interrupted_upgrade_retry_uses_the_original_code_journals_hook_undo(self):
         with tempfile.TemporaryDirectory() as folder:

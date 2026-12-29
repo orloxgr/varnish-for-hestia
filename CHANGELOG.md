@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.24.41 - 2026-12-29
 
 - Declare the installed SDK's `VTIM_real` interface explicitly and fingerprint `vtim.h`. Add isolated forced cold-build qualification without replacing installed native output.
-- Separate permanent build failures from daemon retries using `ExecCondition`; require actual child and managed HTTP readiness before start completion or proxy route changes. Bound daemon failure restarts and retain the prior VCL/routes on readiness failure. See [startup behavior and qualification](docs/service-startup.md). Native/systemd and full Hestia installation qualification remain required before release.
+- Separate permanent build failures from daemon retries using `ExecCondition`; require actual child and managed HTTP readiness before start completion or proxy route changes. Bound daemon failure restarts and retain the prior VCL/routes and startup hooks on readiness failure. See [startup behavior and qualification](docs/service-startup.md).
+- Publish initial startup helpers before releasing the installation guard. Run only root build preparation outside the native service's filesystem sandbox, preserving that sandbox on the daemon and readiness check.
+- Correct unused conditional artifact helpers in the generic engine fallback, retaining strict compiler warnings and existing compatibility checks.
 
 ## 0.24.40 - 2026-12-26
 

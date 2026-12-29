@@ -40,6 +40,9 @@ class NativeStartup(unittest.TestCase):
         from unittest.mock import patch
         unit='hvh-owned-startup-'+secrets.token_hex(8)+'.service'
         unit_path=Path('/run/systemd/system')/unit
+        preparation_output=Path('/etc')/unit.removesuffix('.service')
+        preparation_output.mkdir(mode=0o700)
+        self.addCleanup(shutil.rmtree,preparation_output)
         target=Path(native_build.command('pkg-config','--variable=vmoddir','varnishapi'))
         def installed():
             return {name:(target/name).read_bytes() if (target/name).exists() else None
@@ -59,11 +62,15 @@ class NativeStartup(unittest.TestCase):
             prepare=root/'prepare.py'
             prepare.write_text('from pathlib import Path\nimport sys\n'
                 'sys.path.insert(0,'+repr(str(root))+')\nfrom native_build import build\n'
+                'Path('+repr(str(preparation_output/'prepared'))+').write_text("root-preparation")\n'
                 'with Path('+repr(str(root/'attempts'))+').open("a") as f:f.write("attempt\\n")\n'
                 'try:\n build(target=Path('+repr(str(output))+'),force=True)\n'
                 'except Exception as error:\n Path('+repr(str(root/'prepare-error'))+').write_text(str(error))\n raise\n')
             check=root/'check.py'
             check.write_text('import sys,json,subprocess\nfrom pathlib import Path\n'
+                'try:\n Path('+repr(str(preparation_output/'sandbox-write'))+').write_text("unexpected")\n'
+                'except OSError as error:\n assert error.errno==30\n'
+                'else:\n raise RuntimeError("Daemon filesystem sandbox was disabled")\n'
                 'sys.path[:0]='+repr([str(ROOT/'src'),str(ROOT/'shared')])+'\nimport service\n'
                 'service.CONFIG=Path('+repr(str(root))+')\n'
                 'def state():\n r=subprocess.run(["systemctl","show",'+repr(unit)+',"--property=LoadState,ActiveState,SubState,MainPID"],capture_output=True,text=True,check=True)\n'
@@ -83,6 +90,7 @@ class NativeStartup(unittest.TestCase):
             # Test-only sentinel after ExecCondition. It cannot run when the
             # actual compiler rejects this source; it does not replace Varnish.
             text+='ExecStartPre=/usr/bin/touch '+str(root/'daemon-started')+'\n'
+            text+='ProtectSystem=full\n'
             text+='StandardOutput=append:'+str(root/'native.log')+'\nStandardError=append:'+str(root/'native.log')+'\n'
             observations=[]
             def state():
@@ -103,6 +111,7 @@ class NativeStartup(unittest.TestCase):
                 # their transient Result. Prove the executed gate through its
                 # durable attempts/error and a sentinel after the condition.
                 self.assertEqual(value['NRestarts'],'0')
+                self.assertEqual((preparation_output/'prepared').read_text(),'root-preparation')
                 self.assertEqual((root/'attempts').read_text().splitlines(),['attempt'])
                 self.assertIn('Intentional owned cold compiler failure',(root/'prepare-error').read_text())
                 self.assertFalse((root/'daemon-started').exists())
@@ -115,6 +124,7 @@ class NativeStartup(unittest.TestCase):
                 self.assertEqual(state()['ActiveState'],'active')
                 self.assertTrue((root/'daemon-started').exists())
                 self.assertEqual((root/'ready').read_text(),'child-and-http-ready')
+                self.assertFalse((preparation_output/'sandbox-write').exists())
                 self.assertEqual(command('systemctl','stop',unit).returncode,0)
                 (root/'active.vcl').write_text('invalid owned VCL')
                 (root/'ready').unlink();(root/'attempts').write_text('')
@@ -138,7 +148,7 @@ class NativeStartup(unittest.TestCase):
                 self.assertFalse((root/'ready').exists())
                 self.assertEqual(installed(),before)
                 print(json.dumps(dict(ownedNativeStartup=True,compilerFailureAttempts=1,compilerFailureDaemonStarts=0,
-                    positiveChildAndHttpReady=True,invalidVclAttempts=3,terminal=value,
+                    positiveChildAndHttpReady=True,daemonFilesystemSandboxRetained=True,invalidVclAttempts=3,terminal=value,
                     nativeRateLimitJournal=True,installedOutputUnchanged=True)))
             except BaseException:
                 # Preserve actual diagnostics BEFORE TemporaryDirectory cleanup.

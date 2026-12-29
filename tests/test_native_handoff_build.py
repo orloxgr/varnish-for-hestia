@@ -34,6 +34,22 @@ class HandoffIdentity(unittest.TestCase):
 @unittest.skipUnless(shutil.which('varnishd') and Path('/usr/include/varnish/vmod_abi.h').exists(),
                      'Native Varnish development package required')
 class NativeHandoffBuild(unittest.TestCase):
+    def test_generic_engine_fallback_compiles_with_strict_warnings_and_imports(self):
+        import native_build
+        with tempfile.TemporaryDirectory(prefix='hvh-generic-build-') as folder:
+            root=Path(folder);root.chmod(0o755)
+            output=root/'vmods';output.mkdir(mode=0o755)
+            # A new SDK can lack a verified private-engine layout. Exercise the
+            # actual generic C path, not a fake compiler or relaxed warnings.
+            with patch.object(native_build,'native_reuse_source',return_value=None):
+                library=native_build.build(target=output,force=True)
+            source=root/'probe.vcl'
+            source.write_text('vcl 4.1; import cookie_handoff from "'+str(library)+'";\n'
+                'backend default { .host="127.0.0.1"; .port="1"; }\n'
+                'sub vcl_recv { set req.http.X-Owned-Build = cookie_handoff.pending(); }\n')
+            result=subprocess.run(['varnishd','-C','-j','none','-n',str(root/'instance'),'-f',str(source)],capture_output=True)
+            self.assertEqual(result.returncode,0,result.stderr.decode(errors='replace'))
+
     def test_isolated_cold_build_compiles_shipped_source_and_actual_vcl_without_installed_output_changes(self):
         import native_build
         def installed():

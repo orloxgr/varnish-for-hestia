@@ -50,7 +50,9 @@ static int source_composition_finish(VRT_CTX, struct continuation *, struct vmod
 static int source_composition_seal(VRT_CTX, struct continuation *);
 struct source_body_admission;
 static void source_body_free(VRT_CTX, struct source_body_admission *);
+#if defined(UC_NATIVE_PUBLIC_PROBE) && defined(UC_NATIVE_PRIVATE_REUSE)
 static int projected_artifact_schedule(VRT_CTX, struct continuation *);
+#endif
 static int projected_artifact_recv(VRT_CTX, struct continuation *);
 static int projected_artifact_deliver(VRT_CTX, struct continuation *);
 static int projected_artifact_resume(VRT_CTX, const struct continuation *);
@@ -58,7 +60,9 @@ static int projected_artifact_object(VRT_CTX, const struct continuation *);
 static int projected_artifact_return_uri(const struct continuation *, const char *);
 static const struct delivery_fragment *projected_artifact_source(const struct continuation *, const char *);
 static int projected_artifact_source_owned(const struct continuation *, const char *, const char *);
+#ifdef UC_NATIVE_PUBLIC_PROBE
 static int projected_artifact_retained_locked(const struct continuation *);
+#endif
 static int projected_artifact_try_hit(VRT_CTX, struct continuation *);
 static int source_body_context_json(struct vsb *, const struct continuation *);
 static void source_body_capture(VRT_CTX, struct continuation *, const char *, size_t);

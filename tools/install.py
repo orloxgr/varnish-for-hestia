@@ -399,12 +399,15 @@ def install(args):
         generations = service.CONFIG / 'generations'; generations.mkdir(mode=0o750, exist_ok=True)
         os.chown(generations, 0, gid); generations.chmod(0o750)
         os.chown(service.ACTIVE, 0, gid); service.ACTIVE.chmod(0o640)
+        # ExecCondition/ExecStartPost use the installed generation. Publish their
+        # code while the initial-start guard still holds, before invoking them.
+        # A failed first start keeps the existing install journal for retry.
+        run('python3', str(SOURCE / 'tools/install-integration.py'))
         release_guard(); service.verify_native_unit()
         save_pending(record, 'starting', state, config)
         subprocess.run(['systemctl', 'reset-failed', 'varnish'], capture_output=True, timeout=None)
         run('systemctl', 'restart', 'varnish'); service.wait_healthy(config)
         config['template_name'] = routing.install_templates(SOURCE, config)
-        run('python3', str(SOURCE / 'tools/install-integration.py'))
         save_pending(record, 'routing', state, config)
         # The registry must start from the transaction's persisted identities,
         # including after a failed attempt restored an absent/older registry.

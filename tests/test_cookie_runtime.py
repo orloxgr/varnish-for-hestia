@@ -4,6 +4,7 @@ import http.client
 import http.server
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import subprocess
@@ -109,7 +110,9 @@ class CookieRuntime(unittest.TestCase):
             for site in owner['sites'].values():site['origin_ip']='127.0.0.1'
         host=next(iter(next(iter(self.state['owners'].values()))['sites']))
         self.program=service.render(self.state,self.config).encode()
-        guard_only=self.program.replace(b'hvh-cache-policy-v9',b'hvh-cache-policy-v7')
+        guard_only,count=re.subn(rb'hvh-cache-policy-v[0-9]+',b'hvh-cache-policy-v7',self.program,count=1)
+        self.assertEqual(count,1)
+        self.assertNotEqual(guard_only,self.program)
         legacy=guard_only.replace(b'bereq.http.X-SCP-Cookie-Contract ~ "^[0-9a-f]{64}$" &&',
                                   b'bereq.http.X-SCP-Cookie-Contract &&')
         def visit(visitor):
@@ -139,7 +142,10 @@ class CookieRuntime(unittest.TestCase):
             self.assertTrue(result['vcl_activated'])
             before=service.vcls(self.config)
             self.assertFalse(self.apply()['vcl_activated'])
-            self.assertEqual(service.vcls(self.config),before)
+            # The real HTTP readiness request temporarily changes native busy
+            # references. Compare VCL identity/state rather than request timing.
+            stable=lambda rows:[{key:value for key,value in row.items() if key!='busy'} for row in rows]
+            self.assertEqual(stable(service.vcls(self.config)),stable(before))
             self.assertEqual(self.active.read_bytes(),self.program)
             self.assertIsNone(process.poll())
 

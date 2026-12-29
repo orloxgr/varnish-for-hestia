@@ -420,7 +420,6 @@ done:
     return valid;
 }
 #else
-static int projected_artifact_schedule(VRT_CTX, struct continuation *d) { (void)ctx; (void)d; return 0; }
 static int projected_artifact_recv(VRT_CTX, struct continuation *d) { (void)ctx; (void)d; return -1; }
 static int projected_artifact_deliver(VRT_CTX, struct continuation *d) { (void)ctx; (void)d; return -1; }
 static int projected_artifact_resume(VRT_CTX, const struct continuation *d) { (void)ctx; (void)d; return 0; }
@@ -428,6 +427,8 @@ static int projected_artifact_object(VRT_CTX, const struct continuation *d) { (v
 static int projected_artifact_return_uri(const struct continuation *d, const char *url) { (void)d; (void)url; return 0; }
 static const struct delivery_fragment *projected_artifact_source(const struct continuation *d, const char *url) { (void)d; (void)url; return NULL; }
 static int projected_artifact_source_owned(const struct continuation *d, const char *url, const char *key) { (void)d; (void)url; (void)key; return 0; }
+#ifdef UC_NATIVE_PUBLIC_PROBE
 static int projected_artifact_retained_locked(const struct continuation *d) { (void)d; return 0; }
+#endif
 static int projected_artifact_try_hit(VRT_CTX, struct continuation *d) { (void)ctx; (void)d; return 0; }
 #endif
