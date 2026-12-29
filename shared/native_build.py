@@ -15,7 +15,9 @@ ENGINE_INTERFACES=Path(__file__).with_name('native')/'engine'
 def command(*args, cwd=None):
     result = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
     if result.returncode:
-        raise RuntimeError('Native cookie module build failed: '+result.stderr.strip())
+        detail = result.stderr.strip() or result.stdout.strip() or 'No diagnostic output was returned'
+        raise RuntimeError('Native cookie module build failed (exit '+str(result.returncode)+'): '+
+                           shlex.join(args)+'\n'+detail)
     return result.stdout.strip()
 
 

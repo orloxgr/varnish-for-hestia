@@ -15,6 +15,18 @@ ROOT=Path(__file__).resolve().parents[1]
 
 
 class IsolatedBuild(unittest.TestCase):
+    def test_dependency_failure_identifies_the_command_when_pkg_config_has_empty_stderr(self):
+        process=Mock();process.run.return_value=Mock(returncode=1,stdout='',stderr='')
+        owner=dict(subprocess=process,shlex=shlex)
+        tree=ast.parse((ROOT/'shared/native_build.py').read_text())
+        node=next(n for n in tree.body if isinstance(n,ast.FunctionDef)and n.name=='command')
+        exec(compile(ast.Module(body=[node],type_ignores=[]),'native_build.py','exec'),owner)
+        with self.assertRaises(RuntimeError) as failure:
+            owner['command']('pkg-config','--variable=includedir','libcrypto')
+        self.assertIn('exit 1',str(failure.exception))
+        self.assertIn('pkg-config --variable=includedir libcrypto',str(failure.exception))
+        self.assertIn('No diagnostic output',str(failure.exception))
+
     def test_time_header_change_and_forced_build_cannot_reuse_receipt_or_replace_installed_output(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder).resolve(); include=root/'include'; include.mkdir()

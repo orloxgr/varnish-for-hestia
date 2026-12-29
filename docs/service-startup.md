@@ -95,3 +95,12 @@ After those pass, qualify initial install/upgrade readiness failure and recovery
 against an isolated Hestia installation before a production rollout. Portable
 ordering tests alone do not prove native Hestia route regeneration or a full
 reboot/update transaction.
+
+The 2026-12-29 coordinated SDK stage observed an actual skipped preparation with
+one attempt, inactive unit, zero manager PID and zero restarts. It was missing
+the Hestia builder's OpenSSL development dependency (`pkg-config libcrypto`),
+so it did **not** qualify the intentional C compiler error, complete Hestia build,
+positive HTTP startup or three-attempt VCL control. Package installation was
+outside that stage's scope. A passing Webuzo build is not a substitute for this
+Hestia result. Re-run the frozen Hestia source in a coordinated SDK stage with
+the same dependencies its normal installer supplies before release.
