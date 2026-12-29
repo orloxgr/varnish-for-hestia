@@ -60,7 +60,8 @@ class NativeStartup(unittest.TestCase):
             prepare.write_text('from pathlib import Path\nimport sys\n'
                 'sys.path.insert(0,'+repr(str(root))+')\nfrom native_build import build\n'
                 'with Path('+repr(str(root/'attempts'))+').open("a") as f:f.write("attempt\\n")\n'
-                'build(target=Path('+repr(str(output))+'),force=True)\n')
+                'try:\n build(target=Path('+repr(str(output))+'),force=True)\n'
+                'except Exception as error:\n Path('+repr(str(root/'prepare-error'))+').write_text(str(error))\n raise\n')
             check=root/'check.py'
             check.write_text('import sys,json,subprocess\nfrom pathlib import Path\n'
                 'sys.path[:0]='+repr([str(ROOT/'src'),str(ROOT/'shared')])+'\nimport service\n'
@@ -79,11 +80,17 @@ class NativeStartup(unittest.TestCase):
             # Only the disposable unit's instance, logs and faster retry pacing
             # differ from the managed service; gate/order/retry budget are real.
             text=text.replace('RestartSec=5','RestartSec=0.1').replace(' -F -a ',' -F -n '+str(root/'instance')+' -a ')
+            # Test-only sentinel after ExecCondition. It cannot run when the
+            # actual compiler rejects this source; it does not replace Varnish.
+            text+='ExecStartPre=/usr/bin/touch '+str(root/'daemon-started')+'\n'
             text+='StandardOutput=append:'+str(root/'native.log')+'\nStandardError=append:'+str(root/'native.log')+'\n'
+            observations=[]
             def state():
                 result=command('systemctl','show',unit,'--property=ActiveState,SubState,Result,NRestarts')
                 self.assertEqual(result.returncode,0,result.stderr)
-                return dict(line.split('=',1) for line in result.stdout.splitlines() if '=' in line)
+                value=dict(line.split('=',1) for line in result.stdout.splitlines() if '=' in line)
+                observations.append(value)
+                return value
             try:
                 unit_path.write_text(text)
                 self.assertEqual(command('systemctl','daemon-reload').returncode,0)
@@ -91,9 +98,13 @@ class NativeStartup(unittest.TestCase):
                 self.assertEqual(result.returncode,0,result.stderr)
                 value=state()
                 self.assertEqual(value['ActiveState'],'inactive')
-                self.assertEqual(value['Result'],'exec-condition')
+                # Inactive units may be collected/reloaded before show, losing
+                # their transient Result. Prove the executed gate through its
+                # durable attempts/error and a sentinel after the condition.
                 self.assertEqual(value['NRestarts'],'0')
                 self.assertEqual((root/'attempts').read_text().splitlines(),['attempt'])
+                self.assertIn('Intentional owned cold compiler failure',(root/'prepare-error').read_text())
+                self.assertFalse((root/'daemon-started').exists())
                 self.assertFalse((root/'ready').exists())
                 self.assertFalse((output/'libvmod_cookie_handoff.so').exists())
                 source.write_bytes(original)
@@ -101,10 +112,14 @@ class NativeStartup(unittest.TestCase):
                 result=command('systemctl','start',unit)
                 self.assertEqual(result.returncode,0,result.stderr+'; inspect private native log')
                 self.assertEqual(state()['ActiveState'],'active')
+                self.assertTrue((root/'daemon-started').exists())
                 self.assertEqual((root/'ready').read_text(),'child-and-http-ready')
                 self.assertEqual(command('systemctl','stop',unit).returncode,0)
                 (root/'active.vcl').write_text('invalid owned VCL')
                 (root/'ready').unlink();(root/'attempts').write_text('')
+                # Only VCL is now invalid. Reuse this stage's correctly built
+                # DSO to test retry policy without three redundant compiles.
+                prepare.write_text(prepare.read_text().replace('force=True','force=False'))
                 command('systemctl','reset-failed',unit)
                 command('systemctl','start',unit)
                 deadline=time.monotonic()+120 # Test harness only, never production compile deadline.
@@ -117,6 +132,22 @@ class NativeStartup(unittest.TestCase):
                 self.assertEqual(len((root/'attempts').read_text().splitlines()),3)
                 self.assertFalse((root/'ready').exists())
                 self.assertEqual(installed(),before)
+            except BaseException:
+                # Preserve actual diagnostics BEFORE TemporaryDirectory cleanup.
+                # The optional destination is chosen by the coordinated stage
+                # owner and must remain outside any public/release artifacts.
+                evidence=dict(unit=unit,observations=observations,
+                    nativeLog=(root/'native.log').read_text(errors='replace') if (root/'native.log').exists() else '',
+                    attempts=(root/'attempts').read_text() if (root/'attempts').exists() else '',
+                    journal=command('journalctl','--no-pager','-u',unit,'-o','short-precise').stdout)
+                destination=os.environ.get('HVH_TEST_EVIDENCE_DIRECTORY')
+                if destination:
+                    directory=Path(destination);directory.mkdir(mode=0o700,parents=True,exist_ok=True)
+                    receipt=directory/(unit+'.json');receipt.write_text(json.dumps(evidence,indent=2));receipt.chmod(0o600)
+                    print('Owned startup failure evidence: '+str(receipt),file=sys.stderr)
+                else:
+                    print('Owned startup failure evidence: '+json.dumps(evidence),file=sys.stderr)
+                raise
             finally:
                 command('systemctl','stop',unit)
                 unit_path.unlink(missing_ok=True)
