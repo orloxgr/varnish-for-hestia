@@ -45,6 +45,13 @@ five-second socket timeouts. Service application checks this readiness before
 changing proxy routes. Failure restores the previous VCL and leaves the durable
 active file and routes unchanged.
 
+**Remaining bound:** compiler commands, build-lock acquisition and the whole
+startup currently have no work deadline (`TimeoutStartSec=0`). A hung compiler
+does not become ready, but it can hold startup indefinitely. The condition gate
+contains returned compiler errors, not hung work. A separate preparation/startup
+budget and real hung-condition regression are required before claiming that
+failure mode is contained; the restart-rate limit is not such a budget.
+
 Actual daemon/readiness failures use `Restart=on-failure`, five seconds between
 attempts, and a budget of three starts in 900 seconds. Once that budget is hit,
 systemd stops automatic retries. An administrator can repair the cause and use
