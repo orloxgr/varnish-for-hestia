@@ -115,7 +115,8 @@ def wait_healthy(config, timeout=None):
         pid = unit.get('MainPID', '0')
         has_manager = pid.isdecimal() and int(pid) > 0
         manager = _process(int(pid)) if has_manager else None
-        if ((unit.get('ActiveState') == 'active' and (not has_manager or unit.get('SubState') == 'exited')) or
+        if ((not has_manager and (identity is not None or unit.get('SubState') == 'start-post')) or
+                (unit.get('ActiveState') == 'active' and (not has_manager or unit.get('SubState') == 'exited')) or
                 (has_manager and manager is None)):
             raise RuntimeError('The native Varnish manager exited before readiness')
         if manager is not None:

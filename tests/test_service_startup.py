@@ -77,6 +77,20 @@ class Startup(unittest.TestCase):
         self.assertEqual(owner['time'].sleep.call_count,120)
         owner['probe_http'].assert_called_once()
 
+    def test_dead_main_is_terminal_while_start_post_keeps_the_unit_activating(self):
+        owner=self.owner()
+        owner['native_state'].return_value=dict(ActiveState='activating',SubState='start-post',MainPID='0')
+        with self.assertRaisesRegex(RuntimeError,'manager exited before readiness'):
+            owner['wait_healthy']({})
+        owner['admin'].assert_not_called()
+        owner['time'].sleep.assert_not_called()
+        owner['native_state'].side_effect=[dict(ActiveState='activating',SubState='start-post',MainPID='123'),
+                                          dict(ActiveState='activating',SubState='auto-restart',MainPID='0')]
+        owner['admin'].return_value.stdout=b'Child in state starting'
+        with self.assertRaisesRegex(RuntimeError,'manager exited before readiness'):
+            owner['wait_healthy']({})
+        self.assertEqual(owner['time'].sleep.call_count,1)
+
     def test_http_probe_uses_non_tenant_route_and_rejects_merely_open_socket(self):
         observed = []
         class Handler(http.server.BaseHTTPRequestHandler):
