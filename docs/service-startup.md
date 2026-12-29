@@ -24,6 +24,9 @@ candidate VCL before using it, and retains the previous active VCL on failure.
 Startup-hook and cron updates precede reconciliation's commit. If that upgrade
 fails, their previous bytes are restored before the code pointer rolls back, so
 an old release cannot be left referencing a newly introduced startup helper.
+Their undo bytes travel in the existing code-publication journal; retries keep
+the original hook/code pairing rather than overwriting it with partially updated
+files. This is not a second service or recovery journal.
 This does not make an old DSO compatible with a changed engine ABI: an SDK/build
 failure after an engine update requires repair, not forced loading of old code.
 

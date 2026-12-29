@@ -271,6 +271,30 @@ def initialize(args, inventory, port):
     return record
 
 
+def upgrade_integration_snapshot(saved, *, persist=False):
+    """Keep the startup-hook undo with the existing code-publication journal.
+
+    A retry may see new hooks already on disk while the code journal still
+    points to an earlier release. Never replace that release's saved undo.
+    """
+    path = deployment.PENDING
+    if not path.exists():
+        return saved
+    record = json.loads(path.read_text())
+    names = {'dropin':DROPIN, 'cron':CRON}
+    previous = record.get('startup_integration')
+    if previous is not None:
+        if not isinstance(previous, dict) or set(previous) != set(names):
+            raise ValueError('Invalid startup integration undo in code publication journal')
+        return {target:None if previous[name] is None else base64.b64decode(previous[name], validate=True)
+                for name,target in names.items()}
+    if persist:
+        record['startup_integration'] = {name:None if saved[target] is None else base64.b64encode(saved[target]).decode()
+                                         for name,target in names.items()}
+        write_json(path, record)
+    return saved
+
+
 def restore_upgrade_integration(saved):
     """Restore startup hooks before reverting code that supplies their helpers."""
     unit_changed = False
@@ -311,10 +335,12 @@ def install(args):
         if args.memory_mb is not None and args.memory_mb != existing['memory_mb']:
             raise ValueError('Existing memory budget is retained; change Varnish cache size in Hestia Plugins > Varnish > All accounts')
         before = (service.CONFIG / 'settings.json').read_bytes()
-        integration_before = {path:path.read_bytes() if path.exists() else None for path in (DROPIN, CRON)}
+        integration_before = upgrade_integration_snapshot(
+            {path:path.read_bytes() if path.exists() else None for path in (DROPIN, CRON)})
         try:
             progress.stage('Publishing addon code and Hestia panel integration')
             run('python3', str(SOURCE / 'tools/install-integration.py'))
+            integration_before = upgrade_integration_snapshot(integration_before, persist=True)
             progress.stage('Installing managed proxy template definitions')
             existing['template_name'] = routing.install_templates(SOURCE, existing)
             write_json(service.CONFIG / 'settings.json', existing)

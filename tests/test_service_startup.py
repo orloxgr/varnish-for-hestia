@@ -1,5 +1,6 @@
 """Readiness and failure ordering, runnable without a host service or SDK."""
 import ast
+import base64
 import http.client
 import http.server
 import json
@@ -153,17 +154,31 @@ class Startup(unittest.TestCase):
                 run=Mock(),hestia=Mock(),routing=Mock(),
                 maintenance=SimpleNamespace(configure_esi=prepare,install_cron=schedule),
                 service=SimpleNamespace(CONFIG=root,settings=lambda:dict(installed=True,memory_mb=256),reconcile=reconcile),
-                deployment=Mock(rollback=Mock(side_effect=rollback)),
+                deployment=Mock(PENDING=root/'deployment.json',rollback=Mock(side_effect=rollback)),base64=base64,
                 write=lambda path,data,*args:path.write_bytes(data),
                 write_json=lambda path,data:path.write_text(json.dumps(data)))
             owner['routing'].install_templates.return_value='new-template'
-            functions('tools/install.py',('restore_upgrade_integration','install'),owner)
+            functions('tools/install.py',('upgrade_integration_snapshot','restore_upgrade_integration','install'),owner)
             with self.assertRaisesRegex(RuntimeError,'candidate readiness failed'):
                 owner['install'](SimpleNamespace(memory_mb=None))
             self.assertEqual(events,['prepare','cron','reconcile','old-code'])
             self.assertEqual((root/'settings.json').read_bytes(),original)
             owner['deployment'].commit.assert_not_called()
             self.assertIn(('systemctl','daemon-reload'),[call.args for call in owner['run'].call_args_list])
+
+    def test_interrupted_upgrade_retry_uses_the_original_code_journals_hook_undo(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);unit=root/'unit';cron=root/'cron';journal=root/'publication.json'
+            journal.write_text(json.dumps(dict(schema=1,previous='/example/previous-release')))
+            owner=dict(deployment=SimpleNamespace(PENDING=journal),DROPIN=unit,CRON=cron,
+                json=json,base64=base64,write_json=lambda path,value:path.write_text(json.dumps(value)))
+            snapshot=functions('tools/install.py',('upgrade_integration_snapshot',),owner)['upgrade_integration_snapshot']
+            original={unit:b'old unit',cron:None}
+            self.assertEqual(snapshot(original,persist=True),original)
+            # The next attempt sees a newer helper on disk, but its code undo
+            # still points to the original release. Preserve the same pairing.
+            self.assertEqual(snapshot({unit:b'new helper',cron:b'new cron'},persist=True),original)
+            self.assertEqual(json.loads(journal.read_text())['previous'],'/example/previous-release')
 
 
 if __name__ == '__main__': unittest.main()
