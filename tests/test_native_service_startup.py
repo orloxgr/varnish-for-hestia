@@ -86,7 +86,7 @@ class NativeStartup(unittest.TestCase):
             text+='StandardOutput=append:'+str(root/'native.log')+'\nStandardError=append:'+str(root/'native.log')+'\n'
             observations=[]
             def state():
-                result=command('systemctl','show',unit,'--property=ActiveState,SubState,Result,NRestarts')
+                result=command('systemctl','show',unit,'--property=ActiveState,SubState,Result,NRestarts,MainPID')
                 self.assertEqual(result.returncode,0,result.stderr)
                 value=dict(line.split('=',1) for line in result.stdout.splitlines() if '=' in line)
                 observations.append(value)
@@ -98,6 +98,7 @@ class NativeStartup(unittest.TestCase):
                 self.assertEqual(result.returncode,0,result.stderr)
                 value=state()
                 self.assertEqual(value['ActiveState'],'inactive')
+                self.assertEqual(value['MainPID'],'0')
                 # Inactive units may be collected/reloaded before show, losing
                 # their transient Result. Prove the executed gate through its
                 # durable attempts/error and a sentinel after the condition.
@@ -125,13 +126,20 @@ class NativeStartup(unittest.TestCase):
                 deadline=time.monotonic()+120 # Test harness only, never production compile deadline.
                 while True:
                     value=state()
-                    if value.get('Result')=='start-limit-hit':break
+                    if int(value.get('NRestarts','0'))>3:self.fail('Owned unit exceeded its restart budget')
+                    if value.get('ActiveState')=='failed' and value.get('NRestarts')=='3':
+                        journal=command('journalctl','--no-pager','-u',unit,'-o','short-precise').stdout
+                        if 'Start request repeated too quickly.' in journal:break
                     if time.monotonic()>deadline:self.fail('Owned unit did not reach its native retry limit')
                     time.sleep(.1)
                 self.assertEqual(value['ActiveState'],'failed')
+                self.assertEqual(value['MainPID'],'0')
                 self.assertEqual(len((root/'attempts').read_text().splitlines()),3)
                 self.assertFalse((root/'ready').exists())
                 self.assertEqual(installed(),before)
+                print(json.dumps(dict(ownedNativeStartup=True,compilerFailureAttempts=1,compilerFailureDaemonStarts=0,
+                    positiveChildAndHttpReady=True,invalidVclAttempts=3,terminal=value,
+                    nativeRateLimitJournal=True,installedOutputUnchanged=True)))
             except BaseException:
                 # Preserve actual diagnostics BEFORE TemporaryDirectory cleanup.
                 # The optional destination is chosen by the coordinated stage
