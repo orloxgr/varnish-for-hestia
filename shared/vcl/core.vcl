@@ -1,6 +1,8 @@
 # Shared core policy. GPL-3.0-or-later.
 
 sub scp_init {
+    unset req.http.X-UltraCache-Delivery-Native-Document-Version;
+    unset req.http.X-UltraCache-VCL-Native-Document-Version;
     unset req.http.X-UltraCache-Delivery-Source-Retention-Version;
     unset req.http.X-UltraCache-VCL-Public-Selection-Source-Retention-Version;
     cookie_handoff.request_storage_ingress();
@@ -457,6 +459,8 @@ sub scp_backend_response {
     unset beresp.http.X-UltraCache-Delivery-Original-URL;
     unset beresp.http.X-UltraCache-Delivery-Phase;
     unset beresp.http.X-UltraCache-Delivery-Version;
+    unset beresp.http.X-UltraCache-Delivery-Native-Document-Version;
+    unset beresp.http.X-UltraCache-VCL-Native-Document-Version;
     unset beresp.http.X-UltraCache-Delivery-Recovery-Version;
     unset beresp.http.X-UltraCache-Delivery-Request-Snapshot-Version;
     unset beresp.http.X-UltraCache-Delivery-Private-Cache-Version;
@@ -559,6 +563,8 @@ sub scp_deliver {
     unset resp.http.X-UltraCache-Delivery-Request-Snapshot-Version;
     unset resp.http.X-UltraCache-Delivery-Private-Cache-Version;
     unset resp.http.X-UltraCache-Delivery-Private-Document-Version;
+    unset resp.http.X-UltraCache-Delivery-Native-Document-Version;
+    unset resp.http.X-UltraCache-VCL-Native-Document-Version;
     unset resp.http.X-UltraCache-Delivery-Public-Selection-Version;
     unset resp.http.X-UltraCache-Delivery-Public-Selection-Scope;
     unset resp.http.X-UltraCache-Delivery-Policy;

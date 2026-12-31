@@ -660,6 +660,23 @@ authoritative. Version 1 keeps its absent-Cookie contract. See
 `../docs/inline-selection.md` and `PUBLIC-FRAGMENT-SEED.md` for rendering versus
 retention OFF and mixed-parent handling.
 
+### Native cold document output
+
+An authenticated original inline selection may receive the literal backend field
+`X-UltraCache-Delivery-Native-Document-Version: 1`. It advertises the existing
+private raw response transport; it grants no publication or provider authority.
+The capabilities response reports `X-UltraCache-VCL-Native-Document-Version: 1`.
+No additional registration or compact-feature bit is required. Older producers
+can continue returning their existing envelopes.
+
+After the late reader has ruled out a ready publication, a compatible producer
+can stream the actual cold document with its original status, MIME and repeated
+issuer fields, without protocol response markers or JSON/base64 packaging.
+The adapter uses its existing request-owned `D_RAW_PASS` route, disables shared
+retention and preserves native streaming. Ready publications and their ESI or
+server-cookie delivery continue using the existing selected-publication contract.
+Without the backend capability, the producer retains its previous transport.
+
 ### Observed issuer delivery without private fragments
 
 The separate Cookie-Delivery version1 contract permits a signed observed-issuer

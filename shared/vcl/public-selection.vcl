@@ -3,6 +3,7 @@ sub scp_selection_context {
     @@PUBLIC_SELECTION_RULES@@
 }
 sub scp_public_source_diagnostic {
+    unset resp.http.X-UltraCache-Delivery-Native-Document-Version;
     unset resp.http.X-UltraCache-Delivery-Inline-Selection-Version;
     unset resp.http.X-UltraCache-Delivery-Personal-Version;
     unset resp.http.X-UltraCache-Delivery-Public-Source-Version;
@@ -128,6 +129,7 @@ sub scp_selection_negotiate {
 }
 
 sub scp_selection_capabilities {
+    unset resp.http.X-UltraCache-VCL-Native-Document-Version;
     unset resp.http.X-UltraCache-VCL-Completed-Publication-Version;
     unset resp.http.X-UltraCache-VCL-Public-Selection-JavaScript-Registration-Version;
     unset resp.http.X-UltraCache-VCL-Public-Selection-Source-Retention-Version;
@@ -135,6 +137,7 @@ sub scp_selection_capabilities {
     unset resp.http.X-UltraCache-VCL-Public-Selection-Inline-Cookie-Version;
     if (req.http.X-SCP-Profile == "ultracache" && resp.status == 200 &&
         req.http.X-UltraCache-Operation == "capabilities") {
+        set resp.http.X-UltraCache-VCL-Native-Document-Version = "1";
         if (cookie_handoff.completed_publication_available(req.http.X-SCP-Site,req.http.host,req.http.X-SCP-Selection-Scope)) {
             set resp.http.X-UltraCache-VCL-Completed-Publication-Version = "1";
         }

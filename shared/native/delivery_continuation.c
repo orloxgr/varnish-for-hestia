@@ -473,6 +473,7 @@ static const hdr_t h_cookie_delivery = HDR("X-UltraCache-Cookie-Delivery");
 static const hdr_t h_guest_version = HDR("X-UltraCache-Delivery-Guest-Publication-Version");
 static const hdr_t h_guest_policy = HDR("X-UltraCache-Delivery-Guest-Publication-Policy");
 static const hdr_t h_inline_version = HDR("X-UltraCache-Delivery-Inline-Selection-Version");
+static const hdr_t h_native_document_version = HDR("X-UltraCache-Delivery-Native-Document-Version");
 static const hdr_t h_personal_version = HDR("X-UltraCache-Delivery-Personal-Version");
 static const hdr_t h_guest_object_key = HDR("X-SCP-Guest-Key");
 static const hdr_t h_guest_object_manifest = HDR("X-SCP-Guest-Manifest");
@@ -1282,6 +1283,7 @@ VCL_BOOL vmod_delivery_backend(VRT_CTX, struct vmod_priv *priv) {
     unsigned features = 0;
     size_t feature;
     char wire[11];
+    http_Unset(ctx->http_bereq,h_native_document_version);
     if (!task || !task->key) return 0;
     pthread_mutex_lock(&lock);
     entry = delivery_entry(task->key); d = entry ? entry->delivery : NULL;
@@ -1359,6 +1361,12 @@ VCL_BOOL vmod_delivery_backend(VRT_CTX, struct vmod_priv *priv) {
                 http_ForceHeader(ctx->http_bereq,h_inline_version,
                     d->inline_requested == INLINE_ORIGINAL_COOKIE ? "2" : "1");
             else http_Unset(ctx->http_bereq,h_inline_version);
+            /* The actual original owner can return native cold bytes through
+             * D_RAW_PASS. Keep this additive capability literal: older PHP
+             * retains its envelope and compact-v1 bit positions never change. */
+            if (d->selection_entry && !d->fragment_batch && d->inline_requested &&
+                d->source_stage == SOURCE_RESOLVER && d->phase == D_PREPARE)
+                http_ForceHeader(ctx->http_bereq,h_native_document_version,"1");
             if (d->inline_requested && d->source_stage == SOURCE_RESOLVER && d->source_retention)
                 http_ForceHeader(ctx->http_bereq,HDR("X-UltraCache-Delivery-Source-Retention-Version"),"1");
             if (d->source_projected && d->phase == D_PREPARE) {
