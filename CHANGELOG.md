@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.42 - 2026-12-31
+
+- Advertise native document output on authenticated original inline selections. A compatible UltraCache producer can stream its actual cold response through the existing private raw transport, retaining status, headers and repeated issuer cookies without JSON/base64 packaging.
+- Report the additive capability through the existing authenticated Detect response. No new registration, compact protocol bit or setting is required; older producers retain their existing envelopes, and Basic policy is unchanged.
+- Qualify controlled prefix-before-tail delivery, actual error and non-HTML responses, legacy envelope compatibility, one independent preparation, subsequent HIT and per-visitor cookie delivery with the paired application. The normal installer builds the module and activates the generated VCL without an additional service restart.
+
 ## 0.24.41 - 2026-12-29
 
 - Declare the installed SDK's `VTIM_real` interface explicitly and fingerprint `vtim.h`. Add isolated forced cold-build qualification without replacing installed native output.
