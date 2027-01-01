@@ -73,6 +73,9 @@ static enum vfp_status delivery_snapshot_pull(struct vfp_ctx *vc, struct vfp_ent
     pthread_mutex_lock(&lock);
     entry = stream ? delivery_entry(stream->key) : NULL;
     d = entry ? entry->delivery : NULL;
+    if (d && !completed_publication_warm_current_locked(d)) {
+        pthread_mutex_unlock(&lock); return VFP_ERROR;
+    }
     if (d && stream->fragment_url) {
         f = projected_artifact_source(d,stream->fragment_url);
         if (f && projected_artifact_source_owned(d,f->url,f->cache_key)) { body = f->html; size = f->length; }
@@ -131,6 +134,9 @@ static int delivery_snapshot_gethdrs(VRT_CTX, VCL_BACKEND backend) {
     entry = delivery_entry(*(uint64_t *)priv->priv);
     d = entry ? entry->delivery : NULL;
     fragment = is_private ? projected_artifact_source(d,ctx->http_bereq->hd[HTTP_HDR_URL].b) : NULL;
+    if (d && !completed_publication_warm_current_locked(d)) {
+        pthread_mutex_unlock(&lock); return -1;
+    }
     if (is_private && fragment) {
         if (!projected_artifact_source_owned(d,fragment->url,fragment->cache_key)) failed = 1;
         else {

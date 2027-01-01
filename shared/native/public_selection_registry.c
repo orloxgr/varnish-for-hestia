@@ -463,6 +463,8 @@ VCL_BOOL vmod_guest_warm_parent(VRT_CTX, VCL_STRING site, VCL_STRING policy, VCL
     if (p && p->parent_enabled && *p->guest_policy && public_policy(public_registry_epoch) && g->warm_public)
         message = WS_Printf(ctx->ws,"ultracache-warm-projection-v2\nparent-v1\npublic-parent-only\nGET\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s",
             host,url,scheme,accept ? accept : "",p->scope,policy,p->wordpress_policy,p->guest_policy,public_registry_epoch);
+    if (message && g->warm_public && g->eligible && fragment_cache_allowed_locked(site,host,url))
+        completed_publication_warm_capture(ctx,g,p,policy);
     pthread_mutex_unlock(&lock);
     if (!message || !delivery_hmac_sha256((const unsigned char *)credential,strlen(credential),
         (const unsigned char *)message,strlen(message),digest)) return 0;
@@ -470,6 +472,33 @@ VCL_BOOL vmod_guest_warm_parent(VRT_CTX, VCL_STRING site, VCL_STRING policy, VCL
     if (difference) return 0;
     g->warm_valid = 1;
     guest_disable(ctx);
+    if (*g->warm_import) {
+        /* Probe the genuine guest namespace first. A missing guest enters the
+         * same authenticated paired Warm, even though its source parent is hot.
+         * Cookie-bearing requests retain the existing parent-only behavior. */
+        g->disabled = 0;
+        vmod_guest_select(ctx,site,policy,rules);
+        g->disabled = 1;
+        g->warm_guest_probe = g->key != NULL;
+    }
+    return 1;
+}
+
+VCL_BOOL vmod_guest_warm_probe_hit(VRT_CTX, VCL_STRING key, VCL_BOOL complete) {
+    struct guest_request *g = guest_context(ctx);
+    int current;
+    if (!g || !g->warm_valid || !g->warm_guest_probe || ctx->req->esi_level) return 0;
+    pthread_mutex_lock(&lock); current = completed_publication_warm_probe_current_locked(g); pthread_mutex_unlock(&lock);
+    if (!current) { VRT_fail(ctx,"Warm guest source unavailable"); return 0; }
+    if (!complete || !key || !g->key || strcmp(key,g->key) || VRT_r_obj_uncacheable(ctx) ||
+        VRT_r_obj_ttl(ctx) <= 0 || ctx->req->restarts >= ctx->req->max_restarts) {
+        VRT_fail(ctx,"Warm guest object unavailable"); return 0;
+    }
+    /* No guest body is returned to this public-parent-only owner. Its actual
+     * HIT merely avoids recompilation before the ordinary parent lookup. */
+    g->warm_guest_probe = 0;
+    g->shared_candidate = 1;
+    g->fallback_restart = ctx->req->restarts+1;
     return 1;
 }
 
@@ -637,6 +666,13 @@ VCL_BOOL vmod_guest_shared_hit(VRT_CTX, VCL_STRING key, VCL_STRING manifest, VCL
     owner = public_declaration(g->site,g->host,g->scope);
     if (!owner || !owner->parent_enabled || strcmp(owner->wordpress_policy,g->wordpress_policy) ||
         strcmp(owner->guest_policy,g->policy) || strcmp(public_registry_epoch,g->epoch)) goto done;
+    /* A completed import made this absent-cookie caller a fallback candidate,
+     * not a cookie-bearing Shared caller. Its actual guest HIT retains the
+     * existing literal no-Cookie eligibility; no provider recipe is required. */
+    if (g->eligible) {
+        valid = 1; reason = "absent-original-inputs";
+        g->shared_proved = 1; memcpy(g->shared_manifest,manifest,65); goto done;
+    }
     guest_input_publications_prune(&owner->guest_inputs[bucket],ctx->now);
     for (p = owner->guest_inputs[bucket]; p; p = p->next)
         if (!strcmp(p->key,key) && !strcmp(p->manifest,manifest)) break;
@@ -735,6 +771,9 @@ VCL_INT vmod_selection_begin(VRT_CTX, struct vmod_priv *priv,
         !strcmp(g->wordpress_policy,wordpress_policy) && !strcmp(g->scope,scope);
     paired = !reselect && cold && source_available && projection_available && g && g->warm_valid && g->warm_public &&
         vmod_fragment_caching(ctx,site,host,ctx->http_req->hd[HTTP_HDR_URL].b);
+    if (g && g->warm_guest_probe && cold && !paired) {
+        free(actions); free(wordpress_policy); free(scope); return -1;
+    }
     /* Dynamic resolvers run before lookup. A registered non-resolver boundary
      * prepares on an actual cold MISS, leaving plain warm HITs alone. */
     before_lookup = has_variant && !projection_available;
@@ -777,6 +816,11 @@ VCL_INT vmod_selection_begin(VRT_CTX, struct vmod_priv *priv,
         if (!g->key || ctx->req->max_restarts > UINT_MAX-2 ||
             !delivery_request_restarts(ctx,ctx->req->max_restarts+2)) return -1;
         d->warm_pair = 1;
+        if (*g->warm_import) {
+            memcpy(d->warm_import,g->warm_import,65);
+            memcpy(d->warm_generation,g->warm_generation,65);
+            g->warm_guest_probe = 0;
+        }
     }
     /* A projected declaration uses the ordinary public tuple lookup. A
      * verified reselection must return to that same namespace, rather than
@@ -930,12 +974,22 @@ static int public_selection_accept(VRT_CTX, struct continuation *d) {
     struct delivery_header *header;
     struct fields **tail = &d->public_headers;
     int retaining;
+    if (*d->warm_import && d->document) { d->diagnostic_reason = "warm-import-private-document"; return 0; }
     if (d->document) return 1;
     /* An unavailable source supplied no public-parent provenance. Complete the
      * same real visitor privately; never publish its newly rendered page as
      * an inferred replacement for the missing pure public source. */
     if (d->source_declined) { d->diagnostic_reason = "source-declined"; return 0; }
     s = d->selection;
+    if (*d->warm_import) {
+        int current;
+        pthread_mutex_lock(&lock); current = completed_publication_warm_current_locked(d); pthread_mutex_unlock(&lock);
+        if (!current) { d->diagnostic_reason = "warm-import-retired"; return 0; }
+        const struct guest_request *g = guest_context(ctx);
+        double remaining = g ? g->warm_deadline-VTIM_real() : 0;
+        if (!isfinite(remaining) || remaining <= 0) return 0;
+        if ((double)s->parent->fresh_remaining > remaining) s->parent->fresh_remaining = (uint64_t)floor(remaining);
+    }
     pthread_mutex_lock(&lock); retaining = fragment_cache_allowed_locked(d->site,d->host,d->url); pthread_mutex_unlock(&lock);
     if (!retaining && s->guest &&
         !(s->guest_composition && s->guest_inputs && !s->guest_inputs->occurrences)) {

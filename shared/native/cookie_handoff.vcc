@@ -450,6 +450,13 @@ $Restrict vcl_deliver
 Current top-level delivery selected the parent with an authenticated Warm proof.
 This observation is request-owned, never cached parent metadata.
 
+$Function BOOL guest_warm_probe_hit(STRING key, BOOL complete)
+$Restrict vcl_hit
+
+An authenticated completed-source Warm first looked up the actual guest object.
+Return true to resume its ordinary parent lookup without recompiling that guest,
+false for an unrelated request. Refused source/object authority fails this Warm.
+
 $Function BOOL guest_warm_public_result()
 $Restrict vcl_deliver
 

@@ -122,6 +122,49 @@ static struct completed_publication_record *completed_publication_find(
         if (!strcmp(r->token,token)) return r;
     return NULL;
 }
+/* Same signed Warm owner; only actual absent-cookie completed sources opt in.
+ * Metadata binds the source, while HTML stays in native/WordPress storage. */
+static void completed_publication_warm_capture(VRT_CTX, struct guest_request *g,
+    const struct public_declaration *p, const char *policy) {
+    if (!p || !p->public_source || !p->public_projection || !g->eligible) return;
+    const char *url = ctx->http_req->hd[HTTP_HDR_URL].b;
+    for (const struct completed_publication_record *r = p->completed_publications; r; r = r->next) {
+        if (r->state != CP_STORED || !r->url || strcmp(r->url,url) || !isfinite(r->stored_deadline) ||
+            r->stored_deadline <= VTIM_real() || !completed_publication_record_current(r,VTIM_real(),
+                public_registry_epoch,policy,p->wordpress_policy,p->identity,p->public_fill_revision)) continue;
+        int valid = 1;
+        for (const struct completed_publication_header *h = r->headers; valid && h; h = h->next) {
+            if (!h->varied && strcasecmp(h->name,"Accept") && strcasecmp(h->name,"X-Forwarded-Proto")) continue;
+            char actual[65];
+            if (!strcasecmp(h->name,"Accept-Encoding")) memcpy(actual,g->warm_accept_encoding,65);
+            else if (!completed_publication_header_digest(ctx->http_req,h->name,NULL,0,actual)) { valid = 0; break; }
+            valid = !strcmp(actual,h->digest);
+        }
+        if (!valid) continue;
+        memcpy(g->warm_import,r->token,65); memcpy(g->warm_generation,r->generation,65);
+        g->warm_deadline = fmin(r->deadline,r->stored_deadline);
+        return;
+    }
+}
+static int completed_publication_warm_probe_current_locked(const struct guest_request *g) {
+    const struct public_declaration *p = g && g->site && g->host && g->scope ? public_declaration(g->site,g->host,g->scope) : NULL;
+    const struct completed_publication_record *r = p ? completed_publication_find(p,g->warm_import) : NULL;
+    return p && r && p->parent_enabled && fragment_cache_allowed_locked(g->site,g->host,g->url) &&
+        public_declaration_for_url(g->site,g->host,g->url) == p &&
+        !strcmp(p->guest_policy,g->policy) &&
+        completed_publication_warm_record_current(r,VTIM_real(),public_registry_epoch,g->native_policy,
+            p->wordpress_policy,p->identity,p->public_fill_revision,g->warm_import,g->warm_generation,g->url);
+}
+static int completed_publication_warm_current_locked(const struct continuation *d) {
+    if (!d || !*d->warm_import) return 1;
+    const struct public_declaration *p = public_declaration(d->site,d->host,d->selection_scope);
+    const struct completed_publication_record *r = p ? completed_publication_find(p,d->warm_import) : NULL;
+    return p && r && p->parent_enabled && fragment_cache_allowed_locked(d->site,d->host,d->url) &&
+        public_declaration_for_url(d->site,d->host,d->url) == p &&
+        !strcmp(p->guest_policy,d->guest_policy) &&
+        completed_publication_warm_record_current(r,VTIM_real(),public_registry_epoch,d->selection_policy,
+            d->wordpress_policy,p->identity,p->public_fill_revision,d->warm_import,d->warm_generation,d->url);
+}
 static void completed_publication_revoke(struct public_declaration *p,
     const struct completed_publication_record *r) {
     for (struct public_fill_receipt *f = p ? p->public_fills : NULL; f; f = f->next)
@@ -220,6 +263,22 @@ done:
     free(encoded); return valid;
 }
 struct completed_publication_upload { char *bytes; size_t length; };
+static int completed_publication_warm_source_current(VRT_CTX, const struct continuation *d,
+    const struct delivery_public_selection *source) {
+    const char *scheme = NULL, *accept = "";
+    char context[65];
+    if (!source || !source->source_only || !source->parent ||
+        strcmp(source->parent->generation,d->warm_generation) ||
+        !http_GetHdr(ctx->http_req,HDR("X-Forwarded-Proto"),&scheme)) return 0;
+    http_GetHdr(ctx->http_req,HDR("Accept"),&accept);
+    if (!completed_publication_context(d->url,scheme,accept ? accept : "",source->resolved,context)) return 0;
+    pthread_mutex_lock(&lock);
+    const struct public_declaration *p = public_declaration(d->site,d->host,d->selection_scope);
+    const struct completed_publication_record *r = p ? completed_publication_find(p,d->warm_import) : NULL;
+    int current = completed_publication_warm_current_locked(d) && r && !strcmp(r->context,context);
+    pthread_mutex_unlock(&lock);
+    return current;
+}
 static int completed_publication_upload(void *priv, unsigned flush, const void *bytes, ssize_t length) {
     struct completed_publication_upload *body = priv;
     char *grown;

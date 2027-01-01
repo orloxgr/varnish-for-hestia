@@ -48,6 +48,14 @@ static inline void completed_publication_record_insert(struct completed_publicat
         if (!strcmp(old->context,r->context)) old->current = 0;
     r->current = 1; r->state = CP_RESERVED; r->next = *head; *head = r;
 }
+static inline int completed_publication_warm_record_current(const struct completed_publication_record *r,
+    double now, const char *epoch, const char *native, const char *wordpress,
+    uint64_t identity, uint64_t revision, const char *token, const char *generation, const char *url) {
+    return completed_publication_record_current(r,now,epoch,native,wordpress,identity,revision) &&
+        r->state == CP_STORED && isfinite(r->stored_deadline) && r->stored_deadline > now &&
+        token && generation && url && r->url && !strcmp(r->token,token) &&
+        !strcmp(r->generation,generation) && !strcmp(r->url,url);
+}
 static inline void completed_publication_records_prune(struct completed_publication_record **head, double now) {
     while (*head) {
         struct completed_publication_record *r = *head;

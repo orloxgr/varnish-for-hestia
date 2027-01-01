@@ -41,6 +41,13 @@ int current(struct completed_publication_record *r,double now,const char *epoch,
     const char *wordpress,uint64_t identity,uint64_t revision) {
     return completed_publication_record_current(r,now,epoch,native,wordpress,identity,revision);
 }
+int warm(struct completed_publication_record *r,double now,double stored_deadline,
+    const char *token,const char *generation,const char *url) {
+    strcpy(r->token,"receipt");strcpy(r->generation,"generation");
+    if (!r->url) { r->url=malloc(2);strcpy(r->url,"/"); }
+    r->stored_deadline=stored_deadline;
+    return completed_publication_warm_record_current(r,now,"epoch","native","wordpress",2,3,token,generation,url);
+}
 void state(struct completed_publication_record *r,unsigned state) { r->state = state; }
 double deadline(struct completed_publication_record *r) { return r->deadline; }
 void prune(struct completed_publication_record **head,double now) { completed_publication_records_prune(head,now); }
@@ -57,6 +64,8 @@ void finish(struct completed_publication_record **head) { completed_publication_
         cls.lib.insert.argtypes=[ctypes.POINTER(ptr),ptr]
         cls.lib.current.argtypes=[ptr,ctypes.c_double]+[ctypes.c_char_p]*3+[ctypes.c_uint64]*2
         cls.lib.current.restype=ctypes.c_int
+        cls.lib.warm.argtypes=[ptr,ctypes.c_double,ctypes.c_double]+[ctypes.c_char_p]*3
+        cls.lib.warm.restype=ctypes.c_int
         cls.lib.state.argtypes=[ptr,ctypes.c_uint]
         cls.lib.deadline.argtypes=[ptr]; cls.lib.deadline.restype=ctypes.c_double
         cls.lib.prune.argtypes=[ctypes.POINTER(ptr),ctypes.c_double]
@@ -75,6 +84,19 @@ void finish(struct completed_publication_record **head) { completed_publication_
     def add(self, context=b'context-a', expiry=200):
         row=self.lib.make(context,expiry); self.assertTrue(row)
         self.lib.insert(ctypes.byref(self.head),row); return row
+
+    def test_warm_requires_actual_current_stored_receipt_generation_url_and_finite_lifetime(self):
+        row=self.add()
+        warm=lambda **kw:self.lib.warm(row,kw.get('now',100),kw.get('stored',150),
+            kw.get('token',b'receipt'),kw.get('generation',b'generation'),kw.get('url',b'/'))
+        self.assertFalse(warm(), 'A reserve is not stored source authority')
+        self.lib.state(row,2)
+        self.assertTrue(warm())
+        for kwargs in ({'token':b'other'},{'generation':b'new'},{'url':b'/other'},
+                       {'stored':100},{'stored':float('nan')},{'stored':float('inf')},{'now':201}):
+            with self.subTest(kwargs=kwargs): self.assertFalse(warm(**kwargs))
+        self.add()
+        self.assertFalse(warm(), 'A superseded generation cannot populate guest HTML')
 
     def admitted(self,row,now=100,epoch=b'epoch',native=b'native',wordpress=b'wordpress',identity=2,revision=3):
         return bool(self.lib.current(row,now,epoch,native,wordpress,identity,revision))
